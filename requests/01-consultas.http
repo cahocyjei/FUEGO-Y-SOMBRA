@@ -1,0 +1,88 @@
+@baseUrl = http://127.0.0.1:8000
+
+# Sustituye estos IDs por registros existentes en tu base de datos.
+@productId = 1
+@priceId = 1
+@entryId = 1
+@exitId = 1
+@inventoryId = 1
+@pizzaNameId = 1
+@sizeId = 1
+@pizzaCostId = 1
+@pizzaId = 1
+
+### Listar productos
+GET {{baseUrl}}/api/v1/productos/
+Accept: application/json
+
+### Obtener producto por ID
+GET {{baseUrl}}/api/v1/productos/{{productId}}
+Accept: application/json
+
+### Listar precios
+GET {{baseUrl}}/api/v1/precios/
+Accept: application/json
+
+### Obtener precio por ID
+GET {{baseUrl}}/api/v1/precios/{{priceId}}
+Accept: application/json
+
+### Listar entradas de inventario
+GET {{baseUrl}}/api/v1/entradas/
+Accept: application/json
+
+### Obtener entrada por ID
+GET {{baseUrl}}/api/v1/entradas/{{entryId}}
+Accept: application/json
+
+### Listar salidas de inventario
+GET {{baseUrl}}/api/v1/salidas/
+Accept: application/json
+
+### Obtener salida por ID
+GET {{baseUrl}}/api/v1/salidas/{{exitId}}
+Accept: application/json
+
+### Listar registros de inventario
+GET {{baseUrl}}/api/v1/inventario/
+Accept: application/json
+
+### Obtener registro de inventario por ID
+GET {{baseUrl}}/api/v1/inventario/{{inventoryId}}
+Accept: application/json
+
+### Listar nombres de pizza
+GET {{baseUrl}}/api/v1/nombres-pizza/
+Accept: application/json
+
+### Obtener nombre de pizza por ID
+GET {{baseUrl}}/api/v1/nombres-pizza/{{pizzaNameId}}
+Accept: application/json
+
+### Listar tamanos
+GET {{baseUrl}}/api/v1/tamanos/
+Accept: application/json
+
+### Obtener tamano por ID
+GET {{baseUrl}}/api/v1/tamanos/{{sizeId}}
+Accept: application/json
+
+### Listar costos de pizza
+GET {{baseUrl}}/api/v1/costos-pizza/
+Accept: application/json
+
+### Obtener costo de pizza por ID
+GET {{baseUrl}}/api/v1/costos-pizza/{{pizzaCostId}}
+Accept: application/json
+
+### Consultar ingredientes asociados al costo
+GET {{baseUrl}}/api/v1/costos-pizza/{{pizzaCostId}}/ingredientes
+Accept: application/json
+
+### Listar pizzas
+GET {{baseUrl}}/api/v1/pizzas/
+Accept: application/json
+
+### Obtener pizza por ID
+GET {{baseUrl}}/api/v1/pizzas/{{pizzaId}}
+Accept: application/json

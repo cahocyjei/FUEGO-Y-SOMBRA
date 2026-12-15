@@ -1,0 +1,215 @@
+@baseUrl = http://127.0.0.1:8000
+
+# ADVERTENCIA: POST y PUT modifican la base de datos.
+# Usa una base de pruebas y IDs de relaciones que ya existan.
+@productId = 1
+@priceId = 1
+@entryId = 1
+@exitId = 1
+@inventoryId = 1
+@pizzaNameId = 1
+@sizeId = 1
+@pizzaCostId = 1
+@pizzaId = 1
+
+### Crear producto
+POST {{baseUrl}}/api/v1/productos/
+Content-Type: application/json
+
+{
+  "nombre": "Harina de prueba",
+  "marca": "Marca de prueba",
+  "empaque": "Bolsa",
+  "unixEmpaque": 1,
+  "pesoGr": 1000
+}
+
+### Actualizar producto (reemplaza todos sus campos)
+PUT {{baseUrl}}/api/v1/productos/{{productId}}
+Content-Type: application/json
+
+{
+  "nombre": "Harina actualizada",
+  "marca": "Marca de prueba",
+  "empaque": "Bolsa",
+  "unixEmpaque": 1,
+  "pesoGr": 1000
+}
+
+### Crear precio (requiere idProducto existente)
+POST {{baseUrl}}/api/v1/precios/
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "precioUnid": 2500,
+  "precioGr": 2.5,
+  "estado": true
+}
+
+### Actualizar precio
+PUT {{baseUrl}}/api/v1/precios/{{priceId}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "precioUnid": 2600,
+  "precioGr": 2.6,
+  "estado": true
+}
+
+### Crear entrada (requiere idProducto existente)
+POST {{baseUrl}}/api/v1/entradas/
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "entrada": 1000,
+  "empaque": "Bolsa"
+}
+
+### Actualizar entrada
+PUT {{baseUrl}}/api/v1/entradas/{{entryId}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "entrada": 1200,
+  "empaque": "Bolsa"
+}
+
+### Crear salida (requiere idProducto existente)
+POST {{baseUrl}}/api/v1/salidas/
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "salida": 100,
+  "empaque": "Bolsa"
+}
+
+### Actualizar salida
+PUT {{baseUrl}}/api/v1/salidas/{{exitId}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "salida": 120,
+  "empaque": "Bolsa"
+}
+
+### Crear registro de inventario
+POST {{baseUrl}}/api/v1/inventario/
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "stock": 900
+}
+
+### Actualizar registro de inventario
+PUT {{baseUrl}}/api/v1/inventario/{{inventoryId}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "stock": 900
+}
+
+### Crear nombre de pizza
+POST {{baseUrl}}/api/v1/nombres-pizza/
+Content-Type: application/json
+
+{
+  "nombre": "Pizza de prueba"
+}
+
+### Actualizar nombre de pizza
+PUT {{baseUrl}}/api/v1/nombres-pizza/{{pizzaNameId}}
+Content-Type: application/json
+
+{
+  "nombre": "Pizza actualizada"
+}
+
+### Crear tamano (tamano debe ser unico)
+POST {{baseUrl}}/api/v1/tamanos/
+Content-Type: application/json
+
+{
+  "tamano": "grande",
+  "porciones": 10
+}
+
+### Actualizar tamano
+PUT {{baseUrl}}/api/v1/tamanos/{{sizeId}}
+Content-Type: application/json
+
+{
+  "tamano": "Tamano actualizado",
+  "porciones": 8
+}
+
+### Crear costo de pizza (requiere IDs existentes)
+POST {{baseUrl}}/api/v1/costos-pizza/
+Content-Type: application/json
+
+{
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 100,
+  "idGramaje": 1,
+  "total": 500
+}
+
+### Actualizar costo de pizza
+PUT {{baseUrl}}/api/v1/costos-pizza/{{pizzaCostId}}
+Content-Type: application/json
+
+{
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 120,
+  "idGramaje": 1,
+  "total": 600
+}
+
+### Crear pizza (requiere IDs existentes)
+POST {{baseUrl}}/api/v1/pizzas/
+Content-Type: application/json
+
+{
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 100,
+  "idGramaje": 1,
+  "total": 500,
+  "porcentajeVentCosto": 40,
+  "precioVenta": 700
+}
+
+### Actualizar pizza (reemplaza todos sus campos)
+PUT {{baseUrl}}/api/v1/pizzas/{{pizzaId}}
+Content-Type: application/json
+
+{
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 100,
+  "idGramaje": 1,
+  "total": 500,
+  "porcentajeVentCosto": 40,
+  "precioVenta": 700
+}

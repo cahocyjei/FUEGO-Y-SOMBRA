@@ -1,0 +1,74 @@
+from fastapi import APIRouter
+
+from app.api.v1.endpoints.crud import CrudDefinition, build_crud_router
+from app.api.v1.endpoints.costos_pizza import router as pizza_costs_router
+from app.api.v1.endpoints.inventario import router as inventory_router
+from app.api.v1.endpoints.pizzas import router as pizza_pricing_router
+from app.repositories.resources import (
+    COSTOS_PIZZA,
+    ENTRADAS,
+    INVENTARIO,
+    NOMBRES_PIZZA,
+    PIZZAS,
+    PRECIOS,
+    PRODUCTOS,
+    SALIDAS,
+    TAMANOS,
+)
+from app.schemas.resources import (
+    CostoPizzaCreate,
+    CostoPizzaRead,
+    EntradaCreate,
+    EntradaRead,
+    InventarioCreate,
+    InventarioRead,
+    NombrePizzaCreate,
+    NombrePizzaRead,
+    PizzaCreate,
+    PizzaRead,
+    PrecioCreate,
+    PrecioRead,
+    ProductoCreate,
+    ProductoRead,
+    SalidaCreate,
+    SalidaRead,
+    TamanoCreate,
+    TamanoRead,
+)
+
+
+router = APIRouter()
+
+router.include_router(pizza_pricing_router)
+router.include_router(pizza_costs_router)
+
+definitions = (
+    CrudDefinition("productos", "Productos", PRODUCTOS, ProductoCreate, ProductoRead),
+    CrudDefinition("precios", "Precios", PRECIOS, PrecioCreate, PrecioRead),
+    CrudDefinition("entradas", "Entradas", ENTRADAS, EntradaCreate, EntradaRead),
+    CrudDefinition("salidas", "Salidas", SALIDAS, SalidaCreate, SalidaRead),
+    CrudDefinition(
+        "inventario", "Inventario", INVENTARIO, InventarioCreate, InventarioRead
+    ),
+    CrudDefinition(
+        "nombres-pizza",
+        "Nombres de pizza",
+        NOMBRES_PIZZA,
+        NombrePizzaCreate,
+        NombrePizzaRead,
+    ),
+    CrudDefinition("tamanos", "Tamanos", TAMANOS, TamanoCreate, TamanoRead),
+    CrudDefinition(
+        "costos-pizza",
+        "Costos de pizza",
+        COSTOS_PIZZA,
+        CostoPizzaCreate,
+        CostoPizzaRead,
+    ),
+    CrudDefinition("pizzas", "Pizzas", PIZZAS, PizzaCreate, PizzaRead),
+)
+
+for definition in definitions:
+    router.include_router(build_crud_router(definition))
+
+router.include_router(inventory_router)
