@@ -1,0 +1,53 @@
+@baseUrl = http://127.0.0.1:8000
+@productId = 1
+@inventoryId = 1
+@pizzaNameId = 1
+@sizeId = 1
+@pizzaId = 1
+
+# ADVERTENCIA: estas operaciones escriben o actualizan registros.
+# Cambia los IDs por valores existentes en tu base de datos.
+
+### Recalcular stock y crear un nuevo registro de inventario
+POST {{baseUrl}}/api/v1/inventario/stock/{{productId}}/recalcular
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15"
+}
+
+### Recalcular stock y actualizar un registro de inventario existente
+POST {{baseUrl}}/api/v1/inventario/stock/{{productId}}/recalcular
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idInventario": {{inventoryId}}
+}
+
+### Calcular precio de pizza y crear un registro
+POST {{baseUrl}}/api/v1/pizzas/calcular
+Content-Type: application/json
+
+{
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 100,
+  "idGramaje": 1,
+  "porcentajeVentCosto": 40
+}
+
+### Calcular precio y actualizar una pizza existente
+POST {{baseUrl}}/api/v1/pizzas/calcular
+Content-Type: application/json
+
+{
+  "idPizza": {{pizzaId}},
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 100,
+  "idGramaje": 1,
+  "porcentajeVentCosto": 40
+}

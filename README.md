@@ -1,0 +1,80 @@
+# Fuego y Sombra API
+
+API REST con FastAPI y SQL Server.
+
+## Preparacion en Windows
+
+1. Crea y activa un entorno virtual:
+
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+2. Instala dependencias:
+
+   ```powershell
+   pip install -r requirements-dev.txt
+   ```
+
+3. Copia `.env.example` a `.env` y completa la configuracion local de SQL Server.
+   No subas `.env` al repositorio.
+
+4. Si la base de datos aun no tiene el esquema de la aplicacion, inicializalo
+   explicitamente:
+
+   ```powershell
+   python -m app.db.init
+   ```
+
+5. Inicia el servidor:
+
+   ```powershell
+   uvicorn app.main:app --reload
+   ```
+
+La documentacion interactiva queda disponible en `/docs`; el estado de la API
+se consulta en `/health`.
+
+Para instalar solo las dependencias necesarias en produccion, usa
+`pip install -r requirements.txt`. `requirements-dev.txt` tambien incluye
+dependencias requeridas para ejecutar las pruebas.
+
+## Rutas principales
+
+Los recursos ofrecen `GET` para listar y consultar por ID, `POST` para crear,
+`PUT` para reemplazar y `DELETE` para eliminar:
+
+- `/api/v1/productos`
+- `/api/v1/precios`
+- `/api/v1/entradas`
+- `/api/v1/salidas`
+- `/api/v1/inventario`
+- `/api/v1/nombres-pizza`
+- `/api/v1/tamanos`
+- `/api/v1/costos-pizza`
+- `/api/v1/pizzas`
+
+Operaciones de negocio adicionales:
+
+- `POST /api/v1/inventario/stock/{product_id}/recalcular` recibe `{"fecha": "AAAA-MM-DD"}` y guarda el stock calculado; se puede incluir `idInventario` para actualizar un registro existente.
+- `POST /api/v1/pizzas/calcular` calcula el costo total y precio de venta; `idPizza` opcional indica que se actualice una pizza existente.
+- `GET /api/v1/costos-pizza/{cost_id}/ingredientes` devuelve el detalle del ingrediente asociado al costo.
+
+La API no crea ni modifica el esquema de la base de datos al arrancar.
+
+## Probar solicitudes desde VS Code
+
+Los archivos de la carpeta `requests/` contienen ejemplos HTTP para consultar
+la API, crear y actualizar registros, y ejecutar los calculos de inventario y
+precios de pizza. Estas solicitudes pasan por la API; no son consultas SQL
+directas.
+
+1. Instala la extension **REST Client** de Huachao Mao (`humao.rest-client`)
+   desde Extensions en VS Code.
+2. Inicia la API con `uvicorn app.main:app --reload`.
+3. Abre un archivo `.http` y selecciona **Send Request** sobre la solicitud.
+4. En `01-consultas.http`, reemplaza los IDs de ejemplo por IDs existentes.
+   Las solicitudes `POST` y `PUT` escriben en la base de datos; `DELETE`
+   elimina registros. Prueba las escrituras y eliminaciones solo con una base
+   de datos de desarrollo.

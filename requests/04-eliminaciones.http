@@ -1,0 +1,40 @@
+@baseUrl = http://127.0.0.1:8000
+
+# DESTRUCTIVO: DELETE elimina permanentemente el registro indicado.
+# Cambia el ID y ejecuta solo contra una base de pruebas.
+@productId = 1
+@priceId = 1
+@entryId = 1
+@exitId = 1
+@inventoryId = 1
+@pizzaNameId = 1
+@sizeId = 1
+@pizzaCostId = 1
+@pizzaId = 1
+
+### Eliminar producto
+DELETE {{baseUrl}}/api/v1/productos/{{productId}}
+
+### Eliminar precio
+DELETE {{baseUrl}}/api/v1/precios/{{priceId}}
+
+### Eliminar entrada
+DELETE {{baseUrl}}/api/v1/entradas/{{entryId}}
+
+### Eliminar salida
+DELETE {{baseUrl}}/api/v1/salidas/{{exitId}}
+
+### Eliminar registro de inventario
+DELETE {{baseUrl}}/api/v1/inventario/{{inventoryId}}
+
+### Eliminar nombre de pizza
+DELETE {{baseUrl}}/api/v1/nombres-pizza/{{pizzaNameId}}
+
+### Eliminar tamano
+DELETE {{baseUrl}}/api/v1/tamanos/{{sizeId}}
+
+### Eliminar costo de pizza
+DELETE {{baseUrl}}/api/v1/costos-pizza/{{pizzaCostId}}
+
+### Eliminar pizza
+DELETE {{baseUrl}}/api/v1/pizzas/{{pizzaId}}
