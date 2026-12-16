@@ -103,6 +103,34 @@ BEGIN
     );
 END;
 
+IF OBJECT_ID('dbo.Usuario', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Usuario (
+        idUsuario INT IDENTITY(1,1) PRIMARY KEY,
+        nombre_usuario NVARCHAR(50) NOT NULL UNIQUE,
+        email NVARCHAR(254) NOT NULL UNIQUE,
+        password_hash NVARCHAR(256) NOT NULL
+    );
+END;
+
+IF OBJECT_ID('dbo.DatosUsuario', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DatosUsuario (
+        idUsuario INT NOT NULL PRIMARY KEY,
+        nombre NVARCHAR(150) NOT NULL,
+        documento NVARCHAR(50) NOT NULL,
+        telefono NVARCHAR(30) NOT NULL,
+        fecha_nacimiento DATE NOT NULL,
+        direccion NVARCHAR(250) NOT NULL,
+        pais NVARCHAR(100) NOT NULL,
+        ciudad NVARCHAR(100) NOT NULL,
+        departamento NVARCHAR(100) NOT NULL,
+        CONSTRAINT FK_DatosUsuario_Usuario
+            FOREIGN KEY (idUsuario) REFERENCES dbo.Usuario(idUsuario)
+            ON DELETE CASCADE
+    );
+END;
+
 IF COL_LENGTH('dbo.Pizza', 'idNombreP') IS NULL
     ALTER TABLE dbo.Pizza ADD idNombreP INT NULL;
 

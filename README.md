@@ -54,6 +54,39 @@ Los recursos ofrecen `GET` para listar y consultar por ID, `POST` para crear,
 - `/api/v1/tamanos`
 - `/api/v1/costos-pizza`
 - `/api/v1/pizzas`
+- `POST /api/v1/usuarios/registro` registra un usuario; acepta `nombre_usuario`,
+  `email`, `password` y opcionalmente `datos_usuario`.
+- `POST /api/v1/usuarios/login` valida `nombre_usuario` y `password`.
+
+Las contraseñas se almacenan como hashes PBKDF2, nunca en texto plano. El login
+devuelve los datos públicos del usuario; todavía no emite tokens ni restringe
+el acceso a las demás rutas.
+
+Las tablas de usuario usan una relación uno a uno: cada fila de `DatosUsuario`
+pertenece a un único `Usuario`. El inicializador `python -m app.db.init` crea
+estas tablas junto con el resto del esquema.
+
+```mermaid
+erDiagram
+    Usuario ||--o| DatosUsuario : tiene
+    Usuario {
+        int idUsuario PK
+        nvarchar nombre_usuario UK
+        nvarchar email UK
+        nvarchar password_hash
+    }
+    DatosUsuario {
+        int idUsuario PK, FK
+        nvarchar nombre
+        nvarchar documento
+        nvarchar telefono
+        date fecha_nacimiento
+        nvarchar direccion
+        nvarchar pais
+        nvarchar ciudad
+        nvarchar departamento
+    }
+```
 
 Operaciones de negocio adicionales:
 
@@ -67,8 +100,9 @@ La API no crea ni modifica el esquema de la base de datos al arrancar.
 
 Los archivos de la carpeta `requests/` contienen ejemplos HTTP para consultar
 la API, crear y actualizar registros, y ejecutar los calculos de inventario y
-precios de pizza. Estas solicitudes pasan por la API; no son consultas SQL
-directas.
+precios de pizza. `05-usuarios.http` contiene solicitudes para registrar usuarios
+con o sin datos personales e iniciar sesion. Estas solicitudes pasan por la API;
+no son consultas SQL directas.
 
 1. Instala la extension **REST Client** de Huachao Mao (`humao.rest-client`)
    desde Extensions en VS Code.

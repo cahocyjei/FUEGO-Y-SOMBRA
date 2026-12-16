@@ -1,0 +1,135 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from fastapi.testclient import TestClient
+
+from app.db.dependencies import get_db
+from app.main import app
+from app.services.passwords import hash_password, verify_password
+
+
+class UserApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.client = TestClient(app)
+        self.connection = Mock()
+        self.cursor = self.connection.cursor.return_value
+        app.dependency_overrides[get_db] = lambda: self.connection
+
+    def tearDown(self) -> None:
+        app.dependency_overrides.clear()
+
+    def test_registration_hashes_password_and_saves_related_profile(self) -> None:
+        self.cursor.fetchone.side_effect = [None, (27,)]
+        response = self.client.post(
+            "/api/v1/usuarios/registro",
+            json={
+                "nombre_usuario": "ana_27",
+                "email": "ana@example.com",
+                "password": "contrasena-segura",
+                "datos_usuario": {
+                    "nombre": "Ana",
+                    "documento": "12345",
+                    "telefono": "555-0101",
+                    "fecha_nacimiento": "1995-04-12",
+                    "direccion": "Calle 1",
+                    "pais": "Colombia",
+                    "ciudad": "Bogota",
+                    "departamento": "Cundinamarca",
+                },
+            },
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["idUsuario"], 27)
+        self.assertEqual(response.json()["datos_usuario"]["nombre"], "Ana")
+        self.assertNotIn("password", response.json())
+        self.assertNotIn("password_hash", response.json())
+
+        insert_user_call = self.cursor.execute.call_args_list[1]
+        self.assertNotEqual(
+            insert_user_call.args[1][2],
+            "contrasena-segura",
+        )
+        self.assertTrue(insert_user_call.args[1][2].startswith("pbkdf2_sha256$"))
+        self.assertEqual(self.cursor.execute.call_count, 3)
+        self.connection.commit.assert_called_once_with()
+
+    def test_registration_rejects_duplicate_username_or_email(self) -> None:
+        self.cursor.fetchone.return_value = (1,)
+        response = self.client.post(
+            "/api/v1/usuarios/registro",
+            json={
+                "nombre_usuario": "ana_27",
+                "email": "ana@example.com",
+                "password": "contrasena-segura",
+            },
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.connection.commit.assert_not_called()
+
+    @patch("app.api.v1.endpoints.users.verify_password", return_value=True)
+    def test_login_returns_user_without_password_hash(
+        self, verify_password_mock: Mock
+    ) -> None:
+        self.cursor.fetchone.return_value = (
+            27,
+            "ana_27",
+            "ana@example.com",
+            "stored-password-hash",
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        response = self.client.post(
+            "/api/v1/usuarios/login",
+            json={"nombre_usuario": "ana_27", "password": "contrasena-segura"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["nombre_usuario"], "ana_27")
+        self.assertNotIn("password_hash", response.json())
+        verify_password_mock.assert_called_once_with(
+            "contrasena-segura",
+            "stored-password-hash",
+        )
+
+    @patch("app.api.v1.endpoints.users.verify_password", return_value=False)
+    def test_login_rejects_invalid_password(
+        self, verify_password_mock: Mock
+    ) -> None:
+        self.cursor.fetchone.return_value = (
+            27,
+            "ana_27",
+            "ana@example.com",
+            "stored-password-hash",
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        response = self.client.post(
+            "/api/v1/usuarios/login",
+            json={"nombre_usuario": "ana_27", "password": "incorrecta"},
+        )
+
+        self.assertEqual(response.status_code, 401)
+        verify_password_mock.assert_called_once_with(
+            "incorrecta",
+            "stored-password-hash",
+        )
+
+    def test_password_hash_verifies_only_the_original_password(self) -> None:
+        stored_hash = hash_password("contrasena-segura")
+
+        self.assertTrue(verify_password("contrasena-segura", stored_hash))
+        self.assertFalse(verify_password("otra-contrasena", stored_hash))
