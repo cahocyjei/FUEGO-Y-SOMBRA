@@ -4,12 +4,22 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.db.dependencies import get_db
+from app.db.dependencies import AuthenticatedUser, authenticate
 from app.main import app
 
 
 class ApiTests(unittest.TestCase):
     def setUp(self) -> None:
         self.client = TestClient(app)
+        app.dependency_overrides[authenticate] = lambda: AuthenticatedUser(
+            idUsuario=1,
+            nombre_usuario="FStroyka",
+            role="SUPER-ADMIN",
+            permissions=("REGISTRO", "LOGIN", "LEER", "CREAR", "ACTUALIZAR", "ELIMINAR"),
+        )
+
+    def tearDown(self) -> None:
+        app.dependency_overrides.clear()
 
     def test_health_endpoint(self) -> None:
         response = self.client.get("/health")
