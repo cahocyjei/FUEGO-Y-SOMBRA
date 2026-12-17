@@ -27,6 +27,11 @@ API REST con FastAPI y SQL Server.
    python -m app.db.init
    ```
 
+   El inicializador crea los roles `SUPER-ADMIN`, `ADMIN` y `USER`, sus permisos,
+   asigna el rol `USER` a usuarios existentes sin rol y crea el usuario integrado
+   `FStroyka`. El password inicial esta en `SUPER_ADMIN_INITIAL_PASSWORD`
+   (`app/core/config.py` y `.env.example`); cambialo antes de inicializar.
+
 5. Inicia el servidor:
 
    ```powershell
@@ -57,10 +62,26 @@ Los recursos ofrecen `GET` para listar y consultar por ID, `POST` para crear,
 - `POST /api/v1/usuarios/registro` registra un usuario; acepta `nombre_usuario`,
   `email`, `password` y opcionalmente `datos_usuario`.
 - `POST /api/v1/usuarios/login` valida `nombre_usuario` y `password`.
+- `POST /api/v1/usuarios/admin` permite al `SUPER-ADMIN` crear un usuario `ADMIN`.
+  Requiere HTTP Basic con las credenciales del SUPER-ADMIN.
+- `PUT /api/v1/usuarios/super-admin/password` permite al SUPER-ADMIN cambiar
+  solamente su contraseña. Requiere HTTP Basic.
 
 Las contraseñas se almacenan como hashes PBKDF2, nunca en texto plano. El login
-devuelve los datos públicos del usuario; todavía no emite tokens ni restringe
-el acceso a las demás rutas.
+devuelve el rol y los permisos públicos del usuario. Las rutas protegidas usan
+HTTP Basic con `nombre_usuario` como usuario y contraseña. La API no emite
+tokens.
+
+## Roles y permisos
+
+- `SUPER-ADMIN`: todos los permisos del sistema y acceso a todas las rutas.
+- `ADMIN`: `CREAR`, `LEER`, `ACTUALIZAR` y `ELIMINAR`.
+- `USER`: `REGISTRO`, `LOGIN` y `LEER`. Todo usuario registrado recibe
+  automaticamente este rol.
+
+El usuario `ADMIN` solo puede ser creado por el `SUPER-ADMIN`. El nombre del
+SUPER-ADMIN es `FStroyka`; su nombre no puede cambiarse mediante la API y su
+única operación de actualización disponible es la contraseña.
 
 Las tablas de usuario usan una relación uno a uno: cada fila de `DatosUsuario`
 pertenece a un único `Usuario`. El inicializador `python -m app.db.init` crea

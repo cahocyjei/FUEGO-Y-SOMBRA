@@ -9,18 +9,18 @@ POST {{baseUrl}}/api/v1/usuarios/registro
 Content-Type: application/json
 
 {
-  "nombre_usuario": "ana_27",
-  "email": "ana@example.com",
-  "password": "contrasena-segura",
+  "nombre_usuario": "jazerlock",
+  "email": "drecito@mail.com",
+  "password": "wiamcam09",
   "datos_usuario": {
-    "nombre": "Ana",
-    "documento": "12345",
-    "telefono": "555-0101",
-    "fecha_nacimiento": "1995-04-12",
-    "direccion": "Calle 1",
+    "nombre": "Camilo Andres Cabarcas",
+    "documento": "1142921658",
+    "telefono": "3004342281",
+    "fecha_nacimiento": "2008-11-22",
+    "direccion": "Luis Carlos Galan",
     "pais": "Colombia",
-    "ciudad": "Bogota",
-    "departamento": "Cundinamarca"
+    "ciudad": "Cartagena",
+    "departamento": "Bolivar"
   }
 }
 
@@ -40,6 +40,26 @@ POST {{baseUrl}}/api/v1/usuarios/login
 Content-Type: application/json
 
 {
-  "nombre_usuario": "ana_27",
-  "password": "contrasena-segura"
+  "nombre_usuario": "troyka",
+  "password": "w1914jjj"
+}
+
+### Crear usuario ADMIN (solo SUPER-ADMIN)
+POST {{baseUrl}}/api/v1/usuarios/admin
+Authorization: Basic RlN0cm95a2E6RlN0cm95a2EhMjAyNiNBNw==
+Content-Type: application/json
+
+{
+  "nombre_usuario": "admin_01",
+  "email": "admin@example.com",
+  "password": "contrasena-admin-segura"
+}
+
+### Cambiar contraseña del SUPER-ADMIN
+PUT {{baseUrl}}/api/v1/usuarios/super-admin/password
+Authorization: Basic RlN0cm95a2E6RlN0cm95a2EhMjAyNiNBNw==
+Content-Type: application/json
+
+{
+  "password": "nueva-contrasena-super-segura"
 }

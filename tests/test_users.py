@@ -51,7 +51,7 @@ class UserApiTests(unittest.TestCase):
             "contrasena-segura",
         )
         self.assertTrue(insert_user_call.args[1][2].startswith("pbkdf2_sha256$"))
-        self.assertEqual(self.cursor.execute.call_count, 3)
+        self.assertEqual(self.cursor.execute.call_count, 4)
         self.connection.commit.assert_called_once_with()
 
     def test_registration_rejects_duplicate_username_or_email(self) -> None:

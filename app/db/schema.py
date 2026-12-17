@@ -131,6 +131,54 @@ BEGIN
     );
 END;
 
+IF OBJECT_ID('dbo.Rol', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Rol (
+        idRol INT IDENTITY(1,1) PRIMARY KEY,
+        nombre NVARCHAR(50) NOT NULL UNIQUE,
+        descripcion NVARCHAR(250) NULL
+    );
+END;
+
+IF OBJECT_ID('dbo.Permiso', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.Permiso (
+        idPermiso INT IDENTITY(1,1) PRIMARY KEY,
+        nombre NVARCHAR(50) NOT NULL UNIQUE,
+        descripcion NVARCHAR(250) NULL
+    );
+END;
+
+IF OBJECT_ID('dbo.RolPermiso', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.RolPermiso (
+        idRol INT NOT NULL,
+        idPermiso INT NOT NULL,
+        PRIMARY KEY (idRol, idPermiso),
+        CONSTRAINT FK_RolPermiso_Rol
+            FOREIGN KEY (idRol) REFERENCES dbo.Rol(idRol)
+            ON DELETE CASCADE,
+        CONSTRAINT FK_RolPermiso_Permiso
+            FOREIGN KEY (idPermiso) REFERENCES dbo.Permiso(idPermiso)
+            ON DELETE CASCADE
+    );
+END;
+
+IF OBJECT_ID('dbo.UsuarioRol', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.UsuarioRol (
+        idUsuario INT NOT NULL,
+        idRol INT NOT NULL,
+        PRIMARY KEY (idUsuario, idRol),
+        CONSTRAINT FK_UsuarioRol_Usuario
+            FOREIGN KEY (idUsuario) REFERENCES dbo.Usuario(idUsuario)
+            ON DELETE CASCADE,
+        CONSTRAINT FK_UsuarioRol_Rol
+            FOREIGN KEY (idRol) REFERENCES dbo.Rol(idRol)
+            ON DELETE CASCADE
+    );
+END;
+
 IF COL_LENGTH('dbo.Pizza', 'idNombreP') IS NULL
     ALTER TABLE dbo.Pizza ADD idNombreP INT NULL;
 

@@ -38,7 +38,23 @@ class UserRead(APIModel):
     idUsuario: int
     nombre_usuario: str
     email: str
+    role: str = "USER"
+    permissions: list[str] = Field(default_factory=list)
     datos_usuario: DatosUsuario | None = None
+
+
+class AdminCreate(APIModel):
+    nombre_usuario: str = Field(min_length=3, max_length=50)
+    email: str = Field(
+        min_length=6,
+        max_length=254,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    )
+    password: str = Field(min_length=8, max_length=128)
+
+
+class SuperAdminPasswordUpdate(APIModel):
+    password: str = Field(min_length=8, max_length=128)
 
 
 class ProductoCreate(APIModel):

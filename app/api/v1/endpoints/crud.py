@@ -5,7 +5,7 @@ import pyodbc
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 
-from app.db.dependencies import get_db
+from app.db.dependencies import get_db, require_permission
 from app.repositories.base import BaseRepository, Resource
 
 
@@ -21,7 +21,10 @@ class CrudDefinition:
 def build_crud_router(definition: CrudDefinition) -> APIRouter:
     router = APIRouter(prefix=f"/{definition.path}", tags=[definition.tag])
 
-    def list_records(connection: pyodbc.Connection = Depends(get_db)) -> list[dict[str, Any]]:
+    def list_records(
+        connection: pyodbc.Connection = Depends(get_db),
+        _principal=require_permission("LEER"),
+    ) -> list[dict[str, Any]]:
         return BaseRepository(connection, definition.resource).get_all()
 
     list_records.__name__ = f"list_{definition.path.replace('-', '_')}"
@@ -36,6 +39,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
     def get_record(
         record_id: int,
         connection: pyodbc.Connection = Depends(get_db),
+        _principal=require_permission("LEER"),
     ) -> dict[str, Any]:
         record = BaseRepository(connection, definition.resource).get_by_id(record_id)
         if record is None:
@@ -54,6 +58,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
     def create_record(
         payload: BaseModel,
         connection: pyodbc.Connection = Depends(get_db),
+        _principal=require_permission("CREAR"),
     ) -> dict[str, Any]:
         repository = BaseRepository(connection, definition.resource)
         record_id = repository.create(payload.model_dump())
@@ -77,6 +82,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
         record_id: int,
         payload: BaseModel,
         connection: pyodbc.Connection = Depends(get_db),
+        _principal=require_permission("ACTUALIZAR"),
     ) -> dict[str, Any]:
         repository = BaseRepository(connection, definition.resource)
         if not repository.update(record_id, payload.model_dump()):
@@ -99,6 +105,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
     def delete_record(
         record_id: int,
         connection: pyodbc.Connection = Depends(get_db),
+        _principal=require_permission("ELIMINAR"),
     ) -> Response:
         if not BaseRepository(connection, definition.resource).delete(record_id):
             raise HTTPException(status_code=404, detail="Record not found")

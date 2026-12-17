@@ -3,7 +3,7 @@ from typing import Any
 import pyodbc
 from fastapi import APIRouter, Depends, HTTPException
 
-from app.db.dependencies import get_db
+from app.db.dependencies import get_db, require_permission
 from app.schemas.resources import InventarioRead, StockRecalculation
 from app.services.inventory import InventoryService
 
@@ -16,6 +16,7 @@ def recalculate_stock(
     product_id: int,
     data: StockRecalculation,
     connection: pyodbc.Connection = Depends(get_db),
+    _principal=require_permission("ACTUALIZAR"),
 ) -> dict[str, Any]:
     record = InventoryService(connection).recalculate_stock(
         product_id, data.fecha, data.idInventario
