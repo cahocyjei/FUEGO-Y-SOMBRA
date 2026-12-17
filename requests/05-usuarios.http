@@ -1,0 +1,45 @@
+@baseUrl = http://127.0.0.1:8000
+
+# ADVERTENCIA: el registro crea un usuario y puede crear sus datos asociados.
+# Usa credenciales de prueba y evita ejecutar el registro varias veces con
+# el mismo nombre de usuario o correo.
+
+### Registrar usuario con datos personales
+POST {{baseUrl}}/api/v1/usuarios/registro
+Content-Type: application/json
+
+{
+  "nombre_usuario": "ana_27",
+  "email": "ana@example.com",
+  "password": "contrasena-segura",
+  "datos_usuario": {
+    "nombre": "Ana",
+    "documento": "12345",
+    "telefono": "555-0101",
+    "fecha_nacimiento": "1995-04-12",
+    "direccion": "Calle 1",
+    "pais": "Colombia",
+    "ciudad": "Bogota",
+    "departamento": "Cundinamarca"
+  }
+}
+
+### Registrar usuario sin datos personales
+POST {{baseUrl}}/api/v1/usuarios/registro
+Content-Type: application/json
+
+{
+  "nombre_usuario": "carlos_15",
+  "email": "carlos@example.com",
+  "password": "contrasena-segura",
+  "datos_usuario": null
+}
+
+### Iniciar sesion
+POST {{baseUrl}}/api/v1/usuarios/login
+Content-Type: application/json
+
+{
+  "nombre_usuario": "ana_27",
+  "password": "contrasena-segura"
+}
