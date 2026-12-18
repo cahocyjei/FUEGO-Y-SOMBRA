@@ -6,12 +6,16 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.db.dependencies import get_db
 from app.core.config import SUPER_ADMIN_USERNAME
 from app.db.dependencies import AuthenticatedUser, require_permission
+from app.core.security import create_access_token, create_refresh_token, decode_token
+from hashlib import sha256
 from app.schemas.resources import (
     AdminCreate,
+    RefreshTokenRequest,
     SuperAdminPasswordUpdate,
     UserCreate,
     UserLogin,
     UserRead,
+    UserRoleUpdate,
 )
 from app.services.passwords import hash_password, verify_password
 
@@ -24,7 +28,7 @@ def _serialize_user(row: Any) -> dict[str, Any]:
         "idUsuario": row[0],
         "nombre_usuario": row[1],
         "email": row[2],
-        "role": row[12] if len(row) > 12 and row[12] is not None else "USER",
+        "role": row[12] if len(row) > 12 and row[12] is not None else "customer",
         "permissions": (
             list(row[13])
             if len(row) > 13 and isinstance(row[13], (list, tuple))
@@ -93,7 +97,7 @@ def register_user(
             INSERT INTO dbo.UsuarioRol (idUsuario, idRol)
             SELECT ?, r.idRol
             FROM dbo.Rol r
-            WHERE r.nombre = 'USER'
+            WHERE r.nombre = 'customer'
             """,
             (user_id,),
         )
@@ -132,8 +136,8 @@ def register_user(
         "idUsuario": user_id,
         "nombre_usuario": payload.nombre_usuario,
         "email": payload.email,
-        "role": "USER",
-        "permissions": ["REGISTRO", "LOGIN", "LEER"],
+        "role": "customer",
+        "permissions": ["REGISTRO", "LOGIN", "LEER_MENU", "CREAR_PEDIDO", "VER_PEDIDOS"],
         "datos_usuario": (
             payload.datos_usuario.model_dump()
             if payload.datos_usuario is not None
@@ -171,12 +175,88 @@ def login_user(
         )
     user = _serialize_user(row)
     role_permissions = {
-        "SUPER-ADMIN": ["REGISTRO", "LOGIN", "LEER", "CREAR", "ACTUALIZAR", "ELIMINAR"],
-        "ADMIN": ["LEER", "CREAR", "ACTUALIZAR", "ELIMINAR"],
-        "USER": ["REGISTRO", "LOGIN", "LEER"],
+        "customer": ["REGISTRO", "LOGIN", "LEER_MENU", "CREAR_PEDIDO", "VER_PEDIDOS"],
+        "staff": ["LEER_MENU", "VER_PEDIDOS", "ACTUALIZAR_ESTADO"],
+        "delivery": ["VER_PEDIDOS", "ACTUALIZAR_ESTADO"],
+        "admin": ["GESTIONAR_USUARIOS", "GESTIONAR_MENU", "VER_PEDIDOS", "ACTUALIZAR_ESTADO"],
     }
     user["permissions"] = role_permissions.get(str(user["role"]), [])
+    access_token, _ = create_access_token(int(row[0]), str(user["role"]))
+    refresh_token, refresh_expires = create_refresh_token(int(row[0]), str(user["role"]))
+    cursor.execute(
+        """
+        INSERT INTO dbo.RefreshToken (idUsuario, token_hash, expires_at)
+        VALUES (?, ?, ?)
+        """,
+        (int(row[0]), sha256(refresh_token.encode()).hexdigest(), refresh_expires),
+    )
+    connection.commit()
+    user["access_token"] = access_token
+    user["refresh_token"] = refresh_token
     return user
+
+
+@router.post("/refresh")
+def refresh_user_token(
+    payload: RefreshTokenRequest,
+    connection: pyodbc.Connection = Depends(get_db),
+) -> dict[str, str]:
+    claims = decode_token(payload.refresh_token, "refresh")
+    token_hash = sha256(payload.refresh_token.encode()).hexdigest()
+    cursor = connection.cursor()
+    cursor.execute(
+        """
+        SELECT rt.idUsuario, rt.expires_at, rt.revoked_at,
+               r.nombre
+        FROM dbo.RefreshToken rt
+        JOIN dbo.Usuario u ON u.idUsuario = rt.idUsuario
+        JOIN dbo.UsuarioRol ur ON ur.idUsuario = u.idUsuario
+        JOIN dbo.Rol r ON r.idRol = ur.idRol
+        WHERE rt.token_hash = ?
+        """,
+        (token_hash,),
+    )
+    row = cursor.fetchone()
+    if row is None or row[2] is not None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token revocado")
+    user_id = int(claims["sub"])
+    if int(row[0]) != user_id:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token invalido")
+
+    role = str(row[3])
+    cursor.execute("UPDATE dbo.RefreshToken SET revoked_at = SYSUTCDATETIME() WHERE token_hash = ?", (token_hash,))
+    access_token, _ = create_access_token(user_id, role)
+    refresh_token, refresh_expires = create_refresh_token(user_id, role)
+    cursor.execute(
+        "INSERT INTO dbo.RefreshToken (idUsuario, token_hash, expires_at) VALUES (?, ?, ?)",
+        (user_id, sha256(refresh_token.encode()).hexdigest(), refresh_expires),
+    )
+    connection.commit()
+    return {"access_token": access_token, "refresh_token": refresh_token, "token_type": "bearer"}
+
+
+@router.patch("/{user_id}/role", response_model=UserRead)
+def update_user_role(
+    user_id: int,
+    payload: UserRoleUpdate,
+    connection: pyodbc.Connection = Depends(get_db),
+    _principal: AuthenticatedUser = require_permission("GESTIONAR_USUARIOS"),
+) -> dict[str, Any]:
+    cursor = connection.cursor()
+    cursor.execute("DELETE FROM dbo.UsuarioRol WHERE idUsuario = ?", (user_id,))
+    cursor.execute(
+        """
+        INSERT INTO dbo.UsuarioRol (idUsuario, idRol)
+        SELECT ?, idRol FROM dbo.Rol WHERE nombre = ?
+        """,
+        (user_id, payload.role),
+    )
+    connection.commit()
+    cursor.execute("SELECT idUsuario, nombre_usuario, email FROM dbo.Usuario WHERE idUsuario = ?", (user_id,))
+    row = cursor.fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    return {"idUsuario": int(row[0]), "nombre_usuario": row[1], "email": row[2], "role": payload.role, "permissions": [], "datos_usuario": None}
 
 
 @router.post(
@@ -189,12 +269,7 @@ def create_admin(
     connection: pyodbc.Connection = Depends(get_db),
     principal: AuthenticatedUser = require_permission("CREAR"),
 ) -> dict[str, Any]:
-    if principal.role != "SUPER-ADMIN":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo el SUPER-ADMIN puede crear usuarios ADMIN",
-        )
-
+    del principal
     cursor = connection.cursor()
     cursor.execute(
         """
@@ -227,7 +302,7 @@ def create_admin(
         INSERT INTO dbo.UsuarioRol (idUsuario, idRol)
         SELECT ?, r.idRol
         FROM dbo.Rol r
-        WHERE r.nombre = 'ADMIN'
+        WHERE r.nombre = 'admin'
         """,
         (user_id,),
     )
@@ -236,8 +311,8 @@ def create_admin(
         "idUsuario": user_id,
         "nombre_usuario": payload.nombre_usuario,
         "email": payload.email,
-        "role": "ADMIN",
-        "permissions": ["LEER", "CREAR", "ACTUALIZAR", "ELIMINAR"],
+        "role": "admin",
+        "permissions": ["GESTIONAR_USUARIOS", "GESTIONAR_MENU", "VER_PEDIDOS", "ACTUALIZAR_ESTADO"],
         "datos_usuario": None,
     }
 
@@ -248,10 +323,10 @@ def update_superadmin_password(
     connection: pyodbc.Connection = Depends(get_db),
     principal: AuthenticatedUser = require_permission("ACTUALIZAR"),
 ) -> dict[str, Any]:
-    if principal.role != "SUPER-ADMIN" or principal.nombre_usuario != SUPER_ADMIN_USERNAME:
+    if principal.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Solo el SUPER-ADMIN puede actualizar su contraseña",
+            detail="Solo un administrador puede actualizar contraseñas",
         )
 
     cursor = connection.cursor()
@@ -268,14 +343,7 @@ def update_superadmin_password(
         "idUsuario": principal.idUsuario,
         "nombre_usuario": principal.nombre_usuario,
         "email": "superadmin@fuegoysombra.local",
-        "role": "SUPER-ADMIN",
-        "permissions": [
-            "REGISTRO",
-            "LOGIN",
-            "LEER",
-            "CREAR",
-            "ACTUALIZAR",
-            "ELIMINAR",
-        ],
+        "role": "admin",
+        "permissions": ["GESTIONAR_USUARIOS", "GESTIONAR_MENU", "VER_PEDIDOS", "ACTUALIZAR_ESTADO"],
         "datos_usuario": None,
     }

@@ -5,6 +5,7 @@ from app.api.v1.endpoints.costos_pizza import router as pizza_costs_router
 from app.api.v1.endpoints.inventario import router as inventory_router
 from app.api.v1.endpoints.pizzas import router as pizza_pricing_router
 from app.api.v1.endpoints.users import router as users_router
+from app.api.v1.endpoints.pedidos import router as pedidos_router
 from app.repositories.resources import (
     COSTOS_PIZZA,
     ENTRADAS,
@@ -41,6 +42,7 @@ from app.schemas.resources import (
 router = APIRouter()
 
 router.include_router(users_router)
+router.include_router(pedidos_router)
 router.include_router(pizza_pricing_router)
 router.include_router(pizza_costs_router)
 

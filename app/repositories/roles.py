@@ -39,4 +39,4 @@ class RoleRepository:
             (user_id,),
         )
         row = cursor.fetchone()
-        return str(row[0]) if row is not None else "USER"
+        return str(row[0]) if row is not None else "customer"

@@ -11,9 +11,10 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
     cursor = connection.cursor()
 
     roles = (
-        ("SUPER-ADMIN", "Acceso total al sistema"),
-        ("ADMIN", "Crear, leer, actualizar y eliminar recursos"),
-        ("USER", "Registro, login y lectura"),
+        ("customer", "Cliente final"),
+        ("staff", "Personal de cocina/caja"),
+        ("delivery", "Repartidor"),
+        ("admin", "Administrador con acceso total"),
     )
     for name, description in roles:
         cursor.execute(
@@ -23,14 +24,15 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
             """,
             (name, name, description),
         )
-
     permissions = (
         ("REGISTRO", "Registrarse como usuario"),
         ("LOGIN", "Iniciar sesion"),
-        ("LEER", "Consultar recursos"),
-        ("CREAR", "Crear recursos"),
-        ("ACTUALIZAR", "Actualizar recursos"),
-        ("ELIMINAR", "Eliminar recursos"),
+        ("LEER_MENU", "Consultar menu"),
+        ("CREAR_PEDIDO", "Crear pedidos"),
+        ("VER_PEDIDOS", "Consultar pedidos"),
+        ("ACTUALIZAR_ESTADO", "Actualizar estados"),
+        ("GESTIONAR_USUARIOS", "Gestionar usuarios"),
+        ("GESTIONAR_MENU", "Gestionar productos y precios"),
     )
     for name, description in permissions:
         cursor.execute(
@@ -47,7 +49,7 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
         SELECT r.idRol, p.idPermiso
         FROM dbo.Rol r
         CROSS JOIN dbo.Permiso p
-        WHERE r.nombre = 'SUPER-ADMIN'
+        WHERE r.nombre = 'admin'
         AND NOT EXISTS (
             SELECT 1 FROM dbo.RolPermiso rp
             WHERE rp.idRol = r.idRol AND rp.idPermiso = p.idPermiso
@@ -59,8 +61,8 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
         INSERT INTO dbo.RolPermiso (idRol, idPermiso)
         SELECT r.idRol, p.idPermiso
         FROM dbo.Rol r
-        JOIN dbo.Permiso p ON p.nombre IN ('LEER', 'CREAR', 'ACTUALIZAR', 'ELIMINAR')
-        WHERE r.nombre = 'ADMIN'
+        JOIN dbo.Permiso p ON p.nombre IN ('GESTIONAR_USUARIOS', 'GESTIONAR_MENU', 'VER_PEDIDOS', 'ACTUALIZAR_ESTADO')
+        WHERE r.nombre = 'admin'
         AND NOT EXISTS (
             SELECT 1 FROM dbo.RolPermiso rp
             WHERE rp.idRol = r.idRol AND rp.idPermiso = p.idPermiso
@@ -72,8 +74,34 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
         INSERT INTO dbo.RolPermiso (idRol, idPermiso)
         SELECT r.idRol, p.idPermiso
         FROM dbo.Rol r
-        JOIN dbo.Permiso p ON p.nombre IN ('REGISTRO', 'LOGIN', 'LEER')
-        WHERE r.nombre = 'USER'
+        JOIN dbo.Permiso p ON p.nombre IN ('REGISTRO', 'LOGIN', 'LEER_MENU', 'CREAR_PEDIDO', 'VER_PEDIDOS')
+        WHERE r.nombre = 'customer'
+        AND NOT EXISTS (
+            SELECT 1 FROM dbo.RolPermiso rp
+            WHERE rp.idRol = r.idRol AND rp.idPermiso = p.idPermiso
+        )
+        """
+    )
+    cursor.execute(
+        """
+        INSERT INTO dbo.RolPermiso (idRol, idPermiso)
+        SELECT r.idRol, p.idPermiso
+        FROM dbo.Rol r
+        JOIN dbo.Permiso p ON p.nombre IN ('LEER_MENU','VER_PEDIDOS','ACTUALIZAR_ESTADO')
+        WHERE r.nombre = 'staff'
+        AND NOT EXISTS (
+            SELECT 1 FROM dbo.RolPermiso rp
+            WHERE rp.idRol = r.idRol AND rp.idPermiso = p.idPermiso
+        )
+        """
+    )
+    cursor.execute(
+        """
+        INSERT INTO dbo.RolPermiso (idRol, idPermiso)
+        SELECT r.idRol, p.idPermiso
+        FROM dbo.Rol r
+        JOIN dbo.Permiso p ON p.nombre IN ('VER_PEDIDOS','ACTUALIZAR_ESTADO')
+        WHERE r.nombre = 'delivery'
         AND NOT EXISTS (
             SELECT 1 FROM dbo.RolPermiso rp
             WHERE rp.idRol = r.idRol AND rp.idPermiso = p.idPermiso
@@ -101,7 +129,7 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
         )
         superadmin = cursor.fetchone()
         if superadmin is None:
-            raise RuntimeError("Could not create the SUPER-ADMIN user")
+            raise RuntimeError("Could not create the administrator user")
         superadmin_id = int(superadmin[0])
     else:
         superadmin_id = int(superadmin[0])
@@ -111,7 +139,7 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
         INSERT INTO dbo.UsuarioRol (idUsuario, idRol)
         SELECT ?, r.idRol
         FROM dbo.Rol r
-        WHERE r.nombre = 'SUPER-ADMIN'
+        WHERE r.nombre = 'admin'
         AND NOT EXISTS (
             SELECT 1 FROM dbo.UsuarioRol ur
             WHERE ur.idUsuario = ? AND ur.idRol = r.idRol
@@ -126,7 +154,7 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
         SELECT u.idUsuario, r.idRol
         FROM dbo.Usuario u
         CROSS JOIN dbo.Rol r
-        WHERE r.nombre = 'USER'
+        WHERE r.nombre = 'customer'
         AND NOT EXISTS (SELECT 1 FROM dbo.UsuarioRol ur WHERE ur.idUsuario = u.idUsuario)
         """
     )
