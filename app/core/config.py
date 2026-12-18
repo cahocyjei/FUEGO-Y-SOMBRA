@@ -1,14 +1,32 @@
-import os
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-API_TITLE = "Fuego y Sombra API"
-API_VERSION = "1.0.0"
-API_V1_PREFIX = os.environ.get("API_V1_PREFIX", "/api/v1").rstrip("/")
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=Path(__file__).resolve().parents[2] / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
-# Initial credentials for the only built-in SUPER-ADMIN account.
-# Override this value in the environment before running app.db.init.
-SUPER_ADMIN_USERNAME = os.environ.get("SUPER_ADMIN_USERNAME", "FStroyka")
-SUPER_ADMIN_INITIAL_PASSWORD = os.environ.get(
-    "SUPER_ADMIN_INITIAL_PASSWORD",
-    "FStroyka!2026#A7",
-)
+    api_title: str = "Fuego y Sombra API"
+    api_version: str = "1.0.0"
+    api_v1_prefix: str = "/api/v1"
+    super_admin_username: str = "FStroyka"
+    super_admin_initial_password: str
+    jwt_secret: str
+    jwt_algorithm: str = "HS256"
+    jwt_issuer: str | None = None
+    jwt_audience: str | None = None
+    access_token_minutes: int = 15
+    refresh_token_days: int = 30
+
+
+settings = Settings()
+
+API_TITLE = settings.api_title
+API_VERSION = settings.api_version
+API_V1_PREFIX = settings.api_v1_prefix.rstrip("/")
+SUPER_ADMIN_USERNAME = settings.super_admin_username
+SUPER_ADMIN_INITIAL_PASSWORD = settings.super_admin_initial_password

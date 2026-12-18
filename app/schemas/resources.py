@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,9 +39,11 @@ class UserRead(APIModel):
     idUsuario: int
     nombre_usuario: str
     email: str
-    role: str = "USER"
+    role: Literal["customer", "staff", "delivery", "admin"] = "customer"
     permissions: list[str] = Field(default_factory=list)
     datos_usuario: DatosUsuario | None = None
+    access_token: str | None = None
+    refresh_token: str | None = None
 
 
 class AdminCreate(APIModel):
@@ -55,6 +58,14 @@ class AdminCreate(APIModel):
 
 class SuperAdminPasswordUpdate(APIModel):
     password: str = Field(min_length=8, max_length=128)
+
+
+class RefreshTokenRequest(APIModel):
+    refresh_token: str = Field(min_length=20)
+
+
+class UserRoleUpdate(APIModel):
+    role: Literal["customer", "staff", "delivery", "admin"]
 
 
 class ProductoCreate(APIModel):
@@ -171,3 +182,16 @@ class PizzaCalculation(APIModel):
 class StockRecalculation(APIModel):
     fecha: date
     idInventario: int | None = None
+
+
+class PedidoItem(APIModel):
+    idPizza: int = Field(gt=0)
+    cantidad: int = Field(gt=0)
+
+
+class PedidoCreate(APIModel):
+    items: list[PedidoItem] = Field(min_length=1)
+
+
+class PedidoEstadoUpdate(APIModel):
+    estado: Literal["pendiente", "preparando", "listo", "en_camino", "entregado", "cancelado"]

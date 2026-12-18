@@ -50,7 +50,7 @@ class UserApiTests(unittest.TestCase):
             insert_user_call.args[1][2],
             "contrasena-segura",
         )
-        self.assertTrue(insert_user_call.args[1][2].startswith("pbkdf2_sha256$"))
+        self.assertTrue(insert_user_call.args[1][2].startswith("$argon2"))
         self.assertEqual(self.cursor.execute.call_count, 4)
         self.connection.commit.assert_called_once_with()
 

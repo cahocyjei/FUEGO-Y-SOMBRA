@@ -14,7 +14,7 @@ class ApiTests(unittest.TestCase):
         app.dependency_overrides[authenticate] = lambda: AuthenticatedUser(
             idUsuario=1,
             nombre_usuario="FStroyka",
-            role="SUPER-ADMIN",
+            role="admin",
             permissions=("REGISTRO", "LOGIN", "LEER", "CREAR", "ACTUALIZAR", "ELIMINAR"),
         )
 

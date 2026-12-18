@@ -20,10 +20,17 @@ class CrudDefinition:
 
 def build_crud_router(definition: CrudDefinition) -> APIRouter:
     router = APIRouter(prefix=f"/{definition.path}", tags=[definition.tag])
+    public_read = definition.path in {
+        "productos",
+        "precios",
+        "nombres-pizza",
+        "tamanos",
+        "pizzas",
+    }
 
     def list_records(
         connection: pyodbc.Connection = Depends(get_db),
-        _principal=require_permission("LEER"),
+        _principal=None if public_read else require_permission("LEER"),
     ) -> list[dict[str, Any]]:
         return BaseRepository(connection, definition.resource).get_all()
 
@@ -39,7 +46,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
     def get_record(
         record_id: int,
         connection: pyodbc.Connection = Depends(get_db),
-        _principal=require_permission("LEER"),
+        _principal=None if public_read else require_permission("LEER"),
     ) -> dict[str, Any]:
         record = BaseRepository(connection, definition.resource).get_by_id(record_id)
         if record is None:
