@@ -1,9 +1,0 @@
-@baseUrl = http://127.0.0.1:8000
-
-### Comprobar que la API esta activa
-GET {{baseUrl}}/health
-Accept: application/json
-
-### Documentacion OpenAPI
-GET {{baseUrl}}/openapi.json
-Accept: application/json
