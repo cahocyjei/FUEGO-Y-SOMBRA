@@ -140,12 +140,6 @@ BEGIN
     );
 END;
 
-IF NOT EXISTS (
-    SELECT 1 FROM sys.check_constraints WHERE name = 'CK_Rol_nombre'
-)
-    ALTER TABLE dbo.Rol ADD CONSTRAINT CK_Rol_nombre
-    CHECK (nombre IN ('customer','staff','delivery','admin'));
-
 IF OBJECT_ID('dbo.Permiso', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Permiso (
@@ -183,6 +177,112 @@ BEGIN
             FOREIGN KEY (idRol) REFERENCES dbo.Rol(idRol)
             ON DELETE CASCADE
     );
+END;
+
+DECLARE @adminRoleId INT;
+SELECT TOP (1) @adminRoleId = idRol
+FROM dbo.Rol
+WHERE UPPER(LTRIM(RTRIM(nombre))) IN ('ADMIN', 'SUPER-ADMIN')
+ORDER BY CASE WHEN UPPER(LTRIM(RTRIM(nombre))) = 'ADMIN' THEN 0 ELSE 1 END, idRol;
+
+IF @adminRoleId IS NOT NULL
+BEGIN
+    INSERT INTO dbo.UsuarioRol (idUsuario, idRol)
+    SELECT DISTINCT ur.idUsuario, @adminRoleId
+    FROM dbo.UsuarioRol ur
+    JOIN dbo.Rol r ON r.idRol = ur.idRol
+    WHERE UPPER(LTRIM(RTRIM(r.nombre))) IN ('ADMIN', 'SUPER-ADMIN')
+      AND ur.idRol <> @adminRoleId
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.UsuarioRol existing
+          WHERE existing.idUsuario = ur.idUsuario
+            AND existing.idRol = @adminRoleId
+      );
+
+    INSERT INTO dbo.RolPermiso (idRol, idPermiso)
+    SELECT DISTINCT @adminRoleId, rp.idPermiso
+    FROM dbo.RolPermiso rp
+    JOIN dbo.Rol r ON r.idRol = rp.idRol
+    WHERE UPPER(LTRIM(RTRIM(r.nombre))) IN ('ADMIN', 'SUPER-ADMIN')
+      AND rp.idRol <> @adminRoleId
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.RolPermiso existing
+          WHERE existing.idRol = @adminRoleId
+            AND existing.idPermiso = rp.idPermiso
+      );
+
+    DELETE ur
+    FROM dbo.UsuarioRol ur
+    JOIN dbo.Rol r ON r.idRol = ur.idRol
+    WHERE UPPER(LTRIM(RTRIM(r.nombre))) IN ('ADMIN', 'SUPER-ADMIN')
+      AND ur.idRol <> @adminRoleId;
+
+    DELETE rp
+    FROM dbo.RolPermiso rp
+    JOIN dbo.Rol r ON r.idRol = rp.idRol
+    WHERE UPPER(LTRIM(RTRIM(r.nombre))) IN ('ADMIN', 'SUPER-ADMIN')
+      AND rp.idRol <> @adminRoleId;
+
+    DELETE FROM dbo.Rol
+    WHERE UPPER(LTRIM(RTRIM(nombre))) IN ('ADMIN', 'SUPER-ADMIN')
+      AND idRol <> @adminRoleId;
+
+    UPDATE dbo.Rol SET nombre = 'admin' WHERE idRol = @adminRoleId;
+END;
+
+DECLARE @customerRoleId INT;
+SELECT TOP (1) @customerRoleId = idRol
+FROM dbo.Rol
+WHERE UPPER(LTRIM(RTRIM(nombre))) IN ('CUSTOMER', 'USER')
+ORDER BY CASE WHEN UPPER(LTRIM(RTRIM(nombre))) = 'CUSTOMER' THEN 0 ELSE 1 END, idRol;
+
+IF @customerRoleId IS NOT NULL
+BEGIN
+    INSERT INTO dbo.UsuarioRol (idUsuario, idRol)
+    SELECT DISTINCT ur.idUsuario, @customerRoleId
+    FROM dbo.UsuarioRol ur
+    JOIN dbo.Rol r ON r.idRol = ur.idRol
+    WHERE UPPER(LTRIM(RTRIM(r.nombre))) IN ('CUSTOMER', 'USER')
+      AND ur.idRol <> @customerRoleId
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.UsuarioRol existing
+          WHERE existing.idUsuario = ur.idUsuario
+            AND existing.idRol = @customerRoleId
+      );
+
+    INSERT INTO dbo.RolPermiso (idRol, idPermiso)
+    SELECT DISTINCT @customerRoleId, rp.idPermiso
+    FROM dbo.RolPermiso rp
+    JOIN dbo.Rol r ON r.idRol = rp.idRol
+    WHERE UPPER(LTRIM(RTRIM(r.nombre))) IN ('CUSTOMER', 'USER')
+      AND rp.idRol <> @customerRoleId
+      AND NOT EXISTS (
+          SELECT 1
+          FROM dbo.RolPermiso existing
+          WHERE existing.idRol = @customerRoleId
+            AND existing.idPermiso = rp.idPermiso
+      );
+
+    DELETE ur
+    FROM dbo.UsuarioRol ur
+    JOIN dbo.Rol r ON r.idRol = ur.idRol
+    WHERE UPPER(LTRIM(RTRIM(r.nombre))) IN ('CUSTOMER', 'USER')
+      AND ur.idRol <> @customerRoleId;
+
+    DELETE rp
+    FROM dbo.RolPermiso rp
+    JOIN dbo.Rol r ON r.idRol = rp.idRol
+    WHERE UPPER(LTRIM(RTRIM(r.nombre))) IN ('CUSTOMER', 'USER')
+      AND rp.idRol <> @customerRoleId;
+
+    DELETE FROM dbo.Rol
+    WHERE UPPER(LTRIM(RTRIM(nombre))) IN ('CUSTOMER', 'USER')
+      AND idRol <> @customerRoleId;
+
+    UPDATE dbo.Rol SET nombre = 'customer' WHERE idRol = @customerRoleId;
 END;
 
 IF OBJECT_ID('dbo.RefreshToken', 'U') IS NULL
@@ -320,10 +420,28 @@ IF NOT EXISTS (
 )
     ALTER TABLE dbo.Pizza ADD CONSTRAINT FK_Pizza_Producto
     FOREIGN KEY (idProducto) REFERENCES dbo.Producto(idProducto);
+
+IF EXISTS (
+    SELECT 1
+    FROM dbo.Rol
+    WHERE LOWER(LTRIM(RTRIM(nombre))) NOT IN ('customer', 'staff', 'delivery', 'admin')
+)
+    THROW 50001, 'dbo.Rol contains an unsupported role name', 1;
 """
 
 
 def initialize_schema(connection: pyodbc.Connection) -> None:
     cursor = connection.cursor()
     cursor.execute(SCHEMA_SQL)
+    cursor.execute(
+        """
+        IF NOT EXISTS (
+            SELECT 1 FROM sys.check_constraints
+            WHERE parent_object_id = OBJECT_ID('dbo.Rol')
+              AND name = 'CK_Rol_nombre'
+        )
+            ALTER TABLE dbo.Rol ADD CONSTRAINT CK_Rol_nombre
+            CHECK (nombre IN ('customer','staff','delivery','admin'));
+        """
+    )
     connection.commit()

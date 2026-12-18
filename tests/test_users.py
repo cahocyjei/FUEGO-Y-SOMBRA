@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
+from app.core.security import decode_token
 from app.db.dependencies import get_db
 from app.main import app
 from app.services.passwords import hash_password, verify_password
@@ -133,3 +134,106 @@ class UserApiTests(unittest.TestCase):
 
         self.assertTrue(verify_password("contrasena-segura", stored_hash))
         self.assertFalse(verify_password("otra-contrasena", stored_hash))
+
+    def test_unknown_password_hash_format_is_rejected_without_crashing(self) -> None:
+        self.assertFalse(verify_password("w1914jjj", "old-unsupported-password-hash"))
+
+    def test_login_rejects_unknown_password_hash_with_unauthorized(self) -> None:
+        self.cursor.fetchone.return_value = (
+            27,
+            "ana_27",
+            "ana@example.com",
+            "old-unsupported-password-hash",
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            "customer",
+        )
+
+        response = self.client.post(
+            "/api/v1/usuarios/login",
+            json={"nombre_usuario": "ana_27", "password": "contrasena-segura"},
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    @patch("app.api.v1.endpoints.users.verify_password", return_value=True)
+    def test_login_maps_legacy_superadmin_role_to_admin(
+        self, verify_password_mock: Mock
+    ) -> None:
+        self.cursor.fetchone.return_value = (
+            27,
+            "FStroyka",
+            "admin@example.com",
+            "stored-password-hash",
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            "SUPER-ADMIN",
+        )
+
+        response = self.client.post(
+            "/api/v1/usuarios/login",
+            json={"nombre_usuario": "FStroyka", "password": "contrasena-segura"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["role"], "admin")
+        claims = decode_token(response.json()["access_token"])
+        self.assertEqual(claims["role"], "admin")
+        verify_password_mock.assert_called_once()
+
+    @patch("app.api.v1.endpoints.users.verify_password", return_value=True)
+    def test_admin_creation_accepts_access_token_from_login(
+        self, verify_password_mock: Mock
+    ) -> None:
+        self.cursor.fetchone.side_effect = [
+            (
+                27,
+                "FStroyka",
+                "admin@example.com",
+                "stored-password-hash",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "SUPER-ADMIN",
+            ),
+            None,
+            (28,),
+        ]
+        login_response = self.client.post(
+            "/api/v1/usuarios/login",
+            json={"nombre_usuario": "FStroyka", "password": "contrasena-segura"},
+        )
+
+        response = self.client.post(
+            "/api/v1/usuarios/admin",
+            headers={
+                "Authorization": f"Bearer {login_response.json()['access_token']}"
+            },
+            json={
+                "nombre_usuario": "admin_28",
+                "email": "admin28@example.com",
+                "password": "contrasena-segura",
+            },
+        )
+
+        self.assertEqual(login_response.status_code, 200)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["role"], "admin")
+        verify_password_mock.assert_called_once()
