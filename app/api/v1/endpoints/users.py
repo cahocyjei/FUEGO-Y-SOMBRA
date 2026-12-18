@@ -24,11 +24,19 @@ router = APIRouter(prefix="/usuarios", tags=["Usuarios"])
 
 
 def _serialize_user(row: Any) -> dict[str, Any]:
+    stored_role = row[12] if len(row) > 12 and row[12] is not None else "customer"
+    normalized_role = str(stored_role).strip().casefold()
+    role = {
+        "super-admin": "admin",
+        "user": "customer",
+    }.get(normalized_role, normalized_role)
+    if role not in {"customer", "staff", "delivery", "admin"}:
+        role = "customer"
     user: dict[str, Any] = {
         "idUsuario": row[0],
         "nombre_usuario": row[1],
         "email": row[2],
-        "role": row[12] if len(row) > 12 and row[12] is not None else "customer",
+        "role": role,
         "permissions": (
             list(row[13])
             if len(row) > 13 and isinstance(row[13], (list, tuple))
@@ -267,7 +275,7 @@ def update_user_role(
 def create_admin(
     payload: AdminCreate,
     connection: pyodbc.Connection = Depends(get_db),
-    principal: AuthenticatedUser = require_permission("CREAR"),
+    principal: AuthenticatedUser = require_permission("GESTIONAR_USUARIOS"),
 ) -> dict[str, Any]:
     del principal
     cursor = connection.cursor()

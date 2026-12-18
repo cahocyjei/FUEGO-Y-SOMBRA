@@ -133,6 +133,14 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
         superadmin_id = int(superadmin[0])
     else:
         superadmin_id = int(superadmin[0])
+        cursor.execute(
+            """
+            UPDATE dbo.Usuario
+            SET password_hash = ?
+            WHERE idUsuario = ?
+            """,
+            (hash_password(SUPER_ADMIN_INITIAL_PASSWORD), superadmin_id),
+        )
 
     cursor.execute(
         """
