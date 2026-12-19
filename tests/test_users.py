@@ -162,6 +162,74 @@ class UserApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
 
+    @patch(
+        "app.api.v1.endpoints.password_recovery._send_reset_email",
+        return_value=None,
+    )
+    def test_password_recovery_returns_generic_response_and_creates_token(
+        self, send_reset_email_mock: Mock
+    ) -> None:
+        self.cursor.fetchone.return_value = (27,)
+
+        response = self.client.post(
+            "/api/v1/usuarios/recuperar-password",
+            json={"email": "ana@example.com"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Si el correo existe", response.json()["message"])
+        self.connection.commit.assert_called_once_with()
+        send_reset_email_mock.assert_called_once()
+
+    def test_password_recovery_does_not_disclose_unknown_email(self) -> None:
+        self.cursor.fetchone.return_value = None
+
+        response = self.client.post(
+            "/api/v1/usuarios/password-recovery/request",
+            json={"email": "desconocido@example.com"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Si el correo existe", response.json()["message"])
+        self.connection.commit.assert_not_called()
+
+    def test_password_reset_rejects_invalid_or_expired_token(self) -> None:
+        self.cursor.fetchone.return_value = None
+
+        response = self.client.post(
+            "/api/v1/usuarios/restablecer-password",
+            json={
+                "token": "x" * 32,
+                "new_password": "nueva-contrasena-segura",
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.connection.commit.assert_not_called()
+
+    def test_password_reset_updates_password_and_revokes_sessions(self) -> None:
+        self.cursor.fetchone.return_value = (41, 27)
+
+        response = self.client.post(
+            "/api/v1/usuarios/password-recovery/confirm",
+            json={
+                "token": "x" * 32,
+                "new_password": "nueva-contrasena-segura",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["message"],
+            "Contraseña restablecida correctamente",
+        )
+        executed_sql = "\n".join(
+            call.args[0] for call in self.cursor.execute.call_args_list
+        )
+        self.assertIn("UPDATE dbo.Usuario", executed_sql)
+        self.assertIn("UPDATE dbo.RefreshToken", executed_sql)
+        self.connection.commit.assert_called_once_with()
+
     @patch("app.api.v1.endpoints.users.verify_password", return_value=True)
     def test_login_maps_legacy_superadmin_role_to_admin(
         self, verify_password_mock: Mock

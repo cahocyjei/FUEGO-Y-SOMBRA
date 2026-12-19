@@ -64,6 +64,8 @@ Los recursos ofrecen `GET` para listar y consultar por ID, `POST` para crear,
 - `POST /api/v1/usuarios/login` valida `nombre_usuario` y `password`.
 - `POST /api/v1/usuarios/login` devuelve access y refresh tokens.
 - `POST /api/v1/usuarios/refresh` rota el refresh token.
+- `POST /api/v1/usuarios/recuperar-password` inicia la recuperacion por correo.
+- `POST /api/v1/usuarios/restablecer-password` confirma el restablecimiento con el token recibido.
 - `PATCH /api/v1/usuarios/{id}/role` asigna uno de los cuatro roles; solo admin.
 - `POST /api/v1/pedidos/` usa el usuario del token y calcula precios en servidor.
 
