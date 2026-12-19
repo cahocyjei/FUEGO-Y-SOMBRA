@@ -64,6 +64,19 @@ class RefreshTokenRequest(APIModel):
     refresh_token: str = Field(min_length=20)
 
 
+class PasswordRecoveryRequest(APIModel):
+    email: str = Field(
+        min_length=6,
+        max_length=254,
+        pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$",
+    )
+
+
+class PasswordResetRequest(APIModel):
+    token: str = Field(min_length=32, max_length=256)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
 class UserRoleUpdate(APIModel):
     role: Literal["customer", "staff", "delivery", "admin"]
 

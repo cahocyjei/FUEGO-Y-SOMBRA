@@ -21,6 +21,14 @@ class Settings(BaseSettings):
     jwt_audience: str | None = None
     access_token_minutes: int = 15
     refresh_token_days: int = 30
+    password_reset_token_minutes: int = 30
+    password_reset_return_token: bool = False
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    smtp_use_tls: bool = True
 
 
 settings = Settings()
