@@ -1,7 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any
 
-import pyodbc
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.security import AuthenticatedUser, require_roles
@@ -26,14 +26,14 @@ TRANSITIONS = {
 @router.post("/", status_code=status.HTTP_201_CREATED)
 def create_order(
     payload: PedidoCreate,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     principal: AuthenticatedUser = require_roles("customer", "admin"),
 ) -> dict[str, Any]:
     cursor = connection.cursor()
     subtotal = Decimal("0")
     items: list[tuple[int, int, Decimal]] = []
     for item in payload.items:
-        cursor.execute("SELECT precioVenta FROM dbo.Pizza WHERE idPizza = ?", (item.idPizza,))
+        cursor.execute("SELECT precioVenta FROM Pizza WHERE idPizza = %s", (item.idPizza,))
         row = cursor.fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail=f"Pizza {item.idPizza} no encontrada")
@@ -47,9 +47,9 @@ def create_order(
     total = (subtotal + impuesto - descuento).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     cursor.execute(
         """
-        INSERT INTO dbo.Pedido (idUsuario, estado, subtotal, impuesto, descuento, total)
-        OUTPUT INSERTED.idPedido
-        VALUES (?, 'pendiente', ?, ?, ?, ?)
+        INSERT INTO Pedido (idUsuario, estado, subtotal, impuesto, descuento, total)
+        VALUES (%s, 'pendiente', %s, %s, %s, %s)
+        RETURNING idPedido
         """,
         (principal.idUsuario, subtotal, impuesto, descuento, total),
     )
@@ -61,8 +61,8 @@ def create_order(
         line_subtotal = price * quantity
         cursor.execute(
             """
-            INSERT INTO dbo.PedidoDetalle (idPedido, idPizza, cantidad, precio_unitario, subtotal)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO PedidoDetalle (idPedido, idPizza, cantidad, precio_unitario, subtotal)
+            VALUES (%s, %s, %s, %s, %s)
             """,
             (order_id, pizza_id, quantity, price, line_subtotal),
         )
@@ -80,19 +80,19 @@ def create_order(
 
 @router.get("/")
 def list_orders(
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     principal: AuthenticatedUser = require_roles("customer", "staff", "delivery", "admin"),
 ) -> list[dict[str, Any]]:
     cursor = connection.cursor()
     if principal.role in {"admin", "staff"}:
-        cursor.execute("SELECT idPedido, idUsuario, estado, subtotal, impuesto, descuento, total FROM dbo.Pedido ORDER BY idPedido DESC")
+        cursor.execute("SELECT idPedido, idUsuario, estado, subtotal, impuesto, descuento, total FROM Pedido ORDER BY idPedido DESC")
     elif principal.role == "delivery":
         cursor.execute(
-            "SELECT idPedido, idUsuario, estado, subtotal, impuesto, descuento, total FROM dbo.Pedido WHERE estado IN ('listo','en_camino','entregado') ORDER BY idPedido DESC"
+            "SELECT idPedido, idUsuario, estado, subtotal, impuesto, descuento, total FROM Pedido WHERE estado IN ('listo','en_camino','entregado') ORDER BY idPedido DESC"
         )
     else:
         cursor.execute(
-            "SELECT idPedido, idUsuario, estado, subtotal, impuesto, descuento, total FROM dbo.Pedido WHERE idUsuario = ? ORDER BY idPedido DESC",
+            "SELECT idPedido, idUsuario, estado, subtotal, impuesto, descuento, total FROM Pedido WHERE idUsuario = %s ORDER BY idPedido DESC",
             (principal.idUsuario,),
         )
     return [
@@ -112,11 +112,11 @@ def list_orders(
 @router.get("/{order_id}")
 def get_order(
     order_id: int,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     principal: AuthenticatedUser = require_roles("customer", "staff", "delivery", "admin"),
 ) -> dict[str, Any]:
     cursor = connection.cursor()
-    cursor.execute("SELECT idPedido, idUsuario, estado, subtotal, impuesto, descuento, total FROM dbo.Pedido WHERE idPedido = ?", (order_id,))
+    cursor.execute("SELECT idPedido, idUsuario, estado, subtotal, impuesto, descuento, total FROM Pedido WHERE idPedido = %s", (order_id,))
     row = cursor.fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
@@ -139,11 +139,11 @@ def get_order(
 def update_order_state(
     order_id: int,
     payload: PedidoEstadoUpdate,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     principal: AuthenticatedUser = require_roles("staff", "delivery", "admin"),
 ) -> dict[str, Any]:
     cursor = connection.cursor()
-    cursor.execute("SELECT estado FROM dbo.Pedido WHERE idPedido = ?", (order_id,))
+    cursor.execute("SELECT estado FROM Pedido WHERE idPedido = %s", (order_id,))
     row = cursor.fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Pedido no encontrado")
@@ -154,6 +154,6 @@ def update_order_state(
         allowed = TRANSITIONS.get(principal.role, {}).get(current) == payload.estado
     if not allowed:
         raise HTTPException(status_code=409, detail=f"Transicion invalida de {current} a {payload.estado}")
-    cursor.execute("UPDATE dbo.Pedido SET estado = ? WHERE idPedido = ?", (payload.estado, order_id))
+    cursor.execute("UPDATE Pedido SET estado = %s WHERE idPedido = %s", (payload.estado, order_id))
     connection.commit()
     return {"idPedido": order_id, "estado": payload.estado}

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-import pyodbc
+import psycopg
 
 
 @dataclass(frozen=True)
@@ -12,21 +12,21 @@ class Resource:
 
 
 class BaseRepository:
-    def __init__(self, connection: pyodbc.Connection, resource: Resource):
+    def __init__(self, connection: psycopg.Connection, resource: Resource):
         self.connection = connection
         self.resource = resource
 
     def create(self, values: Mapping[str, Any]) -> int:
         self._validate_columns(values)
         columns = self.resource.columns
-        placeholders = ", ".join("?" for _ in columns)
+        placeholders = ", ".join("%s" for _ in columns)
         names = ", ".join(columns)
         cursor = self.connection.cursor()
         cursor.execute(
             f"""
-            INSERT INTO dbo.{self.resource.table} ({names})
-            OUTPUT INSERTED.{self.resource.primary_key}
+            INSERT INTO {self.resource.table} ({names})
             VALUES ({placeholders})
+            RETURNING {self.resource.primary_key}
             """,
             tuple(values[column] for column in columns),
         )
@@ -39,8 +39,8 @@ class BaseRepository:
     def get_by_id(self, entity_id: int) -> dict[str, Any] | None:
         cursor = self.connection.cursor()
         cursor.execute(
-            f"SELECT * FROM dbo.{self.resource.table} "
-            f"WHERE {self.resource.primary_key} = ?",
+            f"SELECT * FROM {self.resource.table} "
+            f"WHERE {self.resource.primary_key} = %s",
             (entity_id,),
         )
         row = cursor.fetchone()
@@ -52,7 +52,7 @@ class BaseRepository:
     def get_all(self) -> list[dict[str, Any]]:
         cursor = self.connection.cursor()
         cursor.execute(
-            f"SELECT * FROM dbo.{self.resource.table} "
+            f"SELECT * FROM {self.resource.table} "
             f"ORDER BY {self.resource.primary_key}"
         )
         columns = [column[0] for column in cursor.description]
@@ -60,11 +60,11 @@ class BaseRepository:
 
     def update(self, entity_id: int, values: Mapping[str, Any]) -> bool:
         self._validate_columns(values)
-        assignments = ", ".join(f"{column} = ?" for column in self.resource.columns)
+        assignments = ", ".join(f"{column} = %s" for column in self.resource.columns)
         cursor = self.connection.cursor()
         cursor.execute(
-            f"UPDATE dbo.{self.resource.table} SET {assignments} "
-            f"WHERE {self.resource.primary_key} = ?",
+            f"UPDATE {self.resource.table} SET {assignments} "
+            f"WHERE {self.resource.primary_key} = %s",
             tuple(values[column] for column in self.resource.columns) + (entity_id,),
         )
         self.connection.commit()
@@ -73,8 +73,8 @@ class BaseRepository:
     def delete(self, entity_id: int) -> bool:
         cursor = self.connection.cursor()
         cursor.execute(
-            f"DELETE FROM dbo.{self.resource.table} "
-            f"WHERE {self.resource.primary_key} = ?",
+            f"DELETE FROM {self.resource.table} "
+            f"WHERE {self.resource.primary_key} = %s",
             (entity_id,),
         )
         self.connection.commit()

@@ -1,14 +1,14 @@
 from collections.abc import Iterator
 from typing import Callable
 
-import pyodbc
+import psycopg
 from fastapi import Depends
 
 from app.core.security import AuthenticatedUser, get_current_user, require_roles
 from app.db.connection import get_connection
 
 
-def get_db() -> Iterator[pyodbc.Connection]:
+def get_db() -> Iterator[psycopg.Connection]:
     connection = get_connection()
     try:
         yield connection

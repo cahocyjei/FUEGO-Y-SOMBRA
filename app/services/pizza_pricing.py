@@ -1,6 +1,6 @@
 from typing import Any
 
-import pyodbc
+import psycopg
 
 from app.repositories.base import BaseRepository
 from app.repositories.resources import PIZZAS
@@ -8,7 +8,7 @@ from app.schemas.resources import PizzaCalculation
 
 
 class PizzaPricingService:
-    def __init__(self, connection: pyodbc.Connection):
+    def __init__(self, connection: psycopg.Connection):
         self.repository = BaseRepository(connection, PIZZAS)
         self.connection = connection
 
@@ -17,8 +17,8 @@ class PizzaPricingService:
         cursor.execute(
             """
             SELECT COALESCE(SUM(total), 0)
-            FROM dbo.CostoPizza
-            WHERE idNombreP = ? AND idTamano = ?
+            FROM CostoPizza
+            WHERE idNombreP = %s AND idTamano = %s
             """,
             (data.idNombreP, data.idTamano),
         )

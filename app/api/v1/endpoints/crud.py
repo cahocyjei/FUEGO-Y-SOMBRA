@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-import pyodbc
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel
 
@@ -29,7 +29,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
     }
 
     def list_records(
-        connection: pyodbc.Connection = Depends(get_db),
+        connection: psycopg.Connection = Depends(get_db),
         _principal=None if public_read else require_permission("LEER"),
     ) -> list[dict[str, Any]]:
         return BaseRepository(connection, definition.resource).get_all()
@@ -45,7 +45,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
 
     def get_record(
         record_id: int,
-        connection: pyodbc.Connection = Depends(get_db),
+        connection: psycopg.Connection = Depends(get_db),
         _principal=None if public_read else require_permission("LEER"),
     ) -> dict[str, Any]:
         record = BaseRepository(connection, definition.resource).get_by_id(record_id)
@@ -64,7 +64,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
 
     def create_record(
         payload: BaseModel,
-        connection: pyodbc.Connection = Depends(get_db),
+        connection: psycopg.Connection = Depends(get_db),
         _principal=require_permission("CREAR"),
     ) -> dict[str, Any]:
         repository = BaseRepository(connection, definition.resource)
@@ -88,7 +88,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
     def update_record(
         record_id: int,
         payload: BaseModel,
-        connection: pyodbc.Connection = Depends(get_db),
+        connection: psycopg.Connection = Depends(get_db),
         _principal=require_permission("ACTUALIZAR"),
     ) -> dict[str, Any]:
         repository = BaseRepository(connection, definition.resource)
@@ -111,7 +111,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
 
     def delete_record(
         record_id: int,
-        connection: pyodbc.Connection = Depends(get_db),
+        connection: psycopg.Connection = Depends(get_db),
         _principal=require_permission("ELIMINAR"),
     ) -> Response:
         if not BaseRepository(connection, definition.resource).delete(record_id):

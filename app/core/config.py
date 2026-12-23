@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     api_version: str = "1.0.0"
     api_v1_prefix: str = "/api/v1"
     super_admin_username: str = "FStroyka"
-    super_admin_initial_password: str = "W1914FSjjj"
+    super_admin_initial_password: str  = "W1914FSjjj"
     jwt_secret: str = "w1914fuegosombra"
     jwt_algorithm: str = "HS256"
     jwt_issuer: str | None = None

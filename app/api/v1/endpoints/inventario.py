@@ -1,6 +1,6 @@
 from typing import Any
 
-import pyodbc
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.db.dependencies import get_db, require_permission
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/inventario", tags=["Inventario"])
 def recalculate_stock(
     product_id: int,
     data: StockRecalculation,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     _principal=require_permission("ACTUALIZAR"),
 ) -> dict[str, Any]:
     record = InventoryService(connection).recalculate_stock(

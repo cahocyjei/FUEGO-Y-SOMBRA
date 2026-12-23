@@ -1,6 +1,6 @@
 from typing import Any
 
-import pyodbc
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.db.dependencies import get_db, require_permission
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/pizzas", tags=["Pizzas"])
 @router.post("/calcular", response_model=PizzaRead)
 def calculate_pizza_price(
     data: PizzaCalculation,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     _principal=require_permission("ACTUALIZAR"),
 ) -> dict[str, Any]:
     record = PizzaPricingService(connection).calculate(data)
