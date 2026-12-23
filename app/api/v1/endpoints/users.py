@@ -1,15 +1,16 @@
 from typing import Any
 
-import pyodbc
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.db.dependencies import get_db
 from app.core.config import SUPER_ADMIN_USERNAME
-from app.db.dependencies import AuthenticatedUser, require_permission
+from app.db.dependencies import AuthenticatedUser, authenticate, require_permission
 from app.core.security import create_access_token, create_refresh_token, decode_token
 from hashlib import sha256
 from app.schemas.resources import (
     AdminCreate,
+    DatosUsuario,
     RefreshTokenRequest,
     SuperAdminPasswordUpdate,
     UserCreate,
@@ -65,14 +66,14 @@ def _serialize_user(row: Any) -> dict[str, Any]:
 )
 def register_user(
     payload: UserCreate,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
 ) -> dict[str, Any]:
     cursor = connection.cursor()
     cursor.execute(
         """
         SELECT 1
-        FROM dbo.Usuario
-        WHERE nombre_usuario = ? OR email = ?
+        FROM Usuario
+        WHERE nombre_usuario = %s OR email = %s
         """,
         (payload.nombre_usuario, payload.email),
     )
@@ -85,9 +86,9 @@ def register_user(
     try:
         cursor.execute(
             """
-            INSERT INTO dbo.Usuario (nombre_usuario, email, password_hash)
-            OUTPUT INSERTED.idUsuario
-            VALUES (?, ?, ?)
+            INSERT INTO Usuario (nombre_usuario, email, password_hash)
+            VALUES (%s, %s, %s)
+            RETURNING idUsuario
             """,
             (
                 payload.nombre_usuario,
@@ -102,10 +103,11 @@ def register_user(
 
         cursor.execute(
             """
-            INSERT INTO dbo.UsuarioRol (idUsuario, idRol)
-            SELECT ?, r.idRol
-            FROM dbo.Rol r
+            INSERT INTO UsuarioRol (idUsuario, idRol)
+            SELECT %s, r.idRol
+            FROM Rol r
             WHERE r.nombre = 'customer'
+            ON CONFLICT (idUsuario, idRol) DO NOTHING
             """,
             (user_id,),
         )
@@ -114,11 +116,11 @@ def register_user(
             profile = payload.datos_usuario
             cursor.execute(
                 """
-                INSERT INTO dbo.DatosUsuario (
+                INSERT INTO DatosUsuario (
                     idUsuario, nombre, documento, telefono, fecha_nacimiento,
                     direccion, pais, ciudad, departamento
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     user_id,
@@ -133,7 +135,7 @@ def register_user(
                 ),
             )
         connection.commit()
-    except pyodbc.IntegrityError as error:
+    except psycopg.IntegrityError as error:
         connection.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -157,7 +159,7 @@ def register_user(
 @router.post("/login", response_model=UserRead)
 def login_user(
     payload: UserLogin,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
 ) -> dict[str, Any]:
     cursor = connection.cursor()
     cursor.execute(
@@ -167,11 +169,11 @@ def login_user(
             d.nombre, d.documento, d.telefono, d.fecha_nacimiento,
             d.direccion, d.pais, d.ciudad, d.departamento,
             r.nombre
-        FROM dbo.Usuario AS u
-        LEFT JOIN dbo.DatosUsuario AS d ON d.idUsuario = u.idUsuario
-        LEFT JOIN dbo.UsuarioRol AS ur ON ur.idUsuario = u.idUsuario
-        LEFT JOIN dbo.Rol AS r ON r.idRol = ur.idRol
-        WHERE u.nombre_usuario = ?
+        FROM Usuario AS u
+        LEFT JOIN DatosUsuario AS d ON d.idUsuario = u.idUsuario
+        LEFT JOIN UsuarioRol AS ur ON ur.idUsuario = u.idUsuario
+        LEFT JOIN Rol AS r ON r.idRol = ur.idRol
+        WHERE u.nombre_usuario = %s
         """,
         (payload.nombre_usuario,),
     )
@@ -193,8 +195,8 @@ def login_user(
     refresh_token, refresh_expires = create_refresh_token(int(row[0]), str(user["role"]))
     cursor.execute(
         """
-        INSERT INTO dbo.RefreshToken (idUsuario, token_hash, expires_at)
-        VALUES (?, ?, ?)
+        INSERT INTO RefreshToken (idUsuario, token_hash, expires_at)
+        VALUES (%s, %s, %s)
         """,
         (int(row[0]), sha256(refresh_token.encode()).hexdigest(), refresh_expires),
     )
@@ -207,7 +209,7 @@ def login_user(
 @router.post("/refresh")
 def refresh_user_token(
     payload: RefreshTokenRequest,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
 ) -> dict[str, str]:
     claims = decode_token(payload.refresh_token, "refresh")
     token_hash = sha256(payload.refresh_token.encode()).hexdigest()
@@ -216,11 +218,11 @@ def refresh_user_token(
         """
         SELECT rt.idUsuario, rt.expires_at, rt.revoked_at,
                r.nombre
-        FROM dbo.RefreshToken rt
-        JOIN dbo.Usuario u ON u.idUsuario = rt.idUsuario
-        JOIN dbo.UsuarioRol ur ON ur.idUsuario = u.idUsuario
-        JOIN dbo.Rol r ON r.idRol = ur.idRol
-        WHERE rt.token_hash = ?
+        FROM RefreshToken rt
+        JOIN Usuario u ON u.idUsuario = rt.idUsuario
+        JOIN UsuarioRol ur ON ur.idUsuario = u.idUsuario
+        JOIN Rol r ON r.idRol = ur.idRol
+        WHERE rt.token_hash = %s
         """,
         (token_hash,),
     )
@@ -232,11 +234,11 @@ def refresh_user_token(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token invalido")
 
     role = str(row[3])
-    cursor.execute("UPDATE dbo.RefreshToken SET revoked_at = SYSUTCDATETIME() WHERE token_hash = ?", (token_hash,))
+    cursor.execute("UPDATE RefreshToken SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = %s", (token_hash,))
     access_token, _ = create_access_token(user_id, role)
     refresh_token, refresh_expires = create_refresh_token(user_id, role)
     cursor.execute(
-        "INSERT INTO dbo.RefreshToken (idUsuario, token_hash, expires_at) VALUES (?, ?, ?)",
+        "INSERT INTO RefreshToken (idUsuario, token_hash, expires_at) VALUES (%s, %s, %s)",
         (user_id, sha256(refresh_token.encode()).hexdigest(), refresh_expires),
     )
     connection.commit()
@@ -247,24 +249,82 @@ def refresh_user_token(
 def update_user_role(
     user_id: int,
     payload: UserRoleUpdate,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     _principal: AuthenticatedUser = require_permission("GESTIONAR_USUARIOS"),
 ) -> dict[str, Any]:
     cursor = connection.cursor()
-    cursor.execute("DELETE FROM dbo.UsuarioRol WHERE idUsuario = ?", (user_id,))
+    cursor.execute("DELETE FROM UsuarioRol WHERE idUsuario = %s", (user_id,))
     cursor.execute(
         """
-        INSERT INTO dbo.UsuarioRol (idUsuario, idRol)
-        SELECT ?, idRol FROM dbo.Rol WHERE nombre = ?
+        INSERT INTO UsuarioRol (idUsuario, idRol)
+        SELECT %s, idRol FROM Rol WHERE nombre = %s
+        ON CONFLICT (idUsuario, idRol) DO NOTHING
         """,
         (user_id, payload.role),
     )
     connection.commit()
-    cursor.execute("SELECT idUsuario, nombre_usuario, email FROM dbo.Usuario WHERE idUsuario = ?", (user_id,))
+    cursor.execute("SELECT idUsuario, nombre_usuario, email FROM Usuario WHERE idUsuario = %s", (user_id,))
     row = cursor.fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
     return {"idUsuario": int(row[0]), "nombre_usuario": row[1], "email": row[2], "role": payload.role, "permissions": [], "datos_usuario": None}
+
+
+@router.patch("/{user_id}/datos")
+def update_user_data(
+    user_id: int,
+    payload: DatosUsuario,
+    connection: psycopg.Connection = Depends(get_db),
+    principal: AuthenticatedUser = Depends(authenticate),
+) -> dict[str, Any]:
+    if principal.role != "admin" and principal.idUsuario != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="No tienes permisos para actualizar los datos de este usuario",
+        )
+
+    cursor = connection.cursor()
+    cursor.execute(
+        "SELECT idUsuario FROM Usuario WHERE idUsuario = %s",
+        (user_id,),
+    )
+    if cursor.fetchone() is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuario no encontrado")
+
+    cursor.execute(
+        """
+        INSERT INTO DatosUsuario (
+            idUsuario, nombre, documento, telefono, fecha_nacimiento,
+            direccion, pais, ciudad, departamento
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+        ON CONFLICT (idUsuario) DO UPDATE SET
+            nombre = EXCLUDED.nombre,
+            documento = EXCLUDED.documento,
+            telefono = EXCLUDED.telefono,
+            fecha_nacimiento = EXCLUDED.fecha_nacimiento,
+            direccion = EXCLUDED.direccion,
+            pais = EXCLUDED.pais,
+            ciudad = EXCLUDED.ciudad,
+            departamento = EXCLUDED.departamento
+        """,
+        (
+            user_id,
+            payload.nombre,
+            payload.documento,
+            payload.telefono,
+            payload.fecha_nacimiento,
+            payload.direccion,
+            payload.pais,
+            payload.ciudad,
+            payload.departamento,
+        ),
+    )
+    connection.commit()
+    return {
+        "idUsuario": user_id,
+        "datos_usuario": payload.model_dump(mode="json"),
+    }
 
 
 @router.post(
@@ -274,7 +334,7 @@ def update_user_role(
 )
 def create_admin(
     payload: AdminCreate,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     principal: AuthenticatedUser = require_permission("GESTIONAR_USUARIOS"),
 ) -> dict[str, Any]:
     del principal
@@ -282,8 +342,8 @@ def create_admin(
     cursor.execute(
         """
         SELECT 1
-        FROM dbo.Usuario
-        WHERE nombre_usuario = ? OR email = ?
+        FROM Usuario
+        WHERE nombre_usuario = %s OR email = %s
         """,
         (payload.nombre_usuario, payload.email),
     )
@@ -295,9 +355,9 @@ def create_admin(
 
     cursor.execute(
         """
-        INSERT INTO dbo.Usuario (nombre_usuario, email, password_hash)
-        OUTPUT INSERTED.idUsuario
-        VALUES (?, ?, ?)
+        INSERT INTO Usuario (nombre_usuario, email, password_hash)
+        VALUES (%s, %s, %s)
+        RETURNING idUsuario
         """,
         (payload.nombre_usuario, payload.email, hash_password(payload.password)),
     )
@@ -307,10 +367,11 @@ def create_admin(
     user_id = int(row[0])
     cursor.execute(
         """
-        INSERT INTO dbo.UsuarioRol (idUsuario, idRol)
-        SELECT ?, r.idRol
-        FROM dbo.Rol r
+        INSERT INTO UsuarioRol (idUsuario, idRol)
+        SELECT %s, r.idRol
+        FROM Rol r
         WHERE r.nombre = 'admin'
+        ON CONFLICT (idUsuario, idRol) DO NOTHING
         """,
         (user_id,),
     )
@@ -328,7 +389,7 @@ def create_admin(
 @router.put("/super-admin/password", response_model=UserRead)
 def update_superadmin_password(
     payload: SuperAdminPasswordUpdate,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     principal: AuthenticatedUser = require_permission("ACTUALIZAR"),
 ) -> dict[str, Any]:
     if principal.role != "admin":
@@ -340,9 +401,9 @@ def update_superadmin_password(
     cursor = connection.cursor()
     cursor.execute(
         """
-        UPDATE dbo.Usuario
-        SET password_hash = ?
-        WHERE idUsuario = ?
+        UPDATE Usuario
+        SET password_hash = %s
+        WHERE idUsuario = %s
         """,
         (hash_password(payload.password), principal.idUsuario),
     )

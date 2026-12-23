@@ -1,6 +1,6 @@
 from typing import Any
 
-import pyodbc
+import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.db.dependencies import get_db, require_permission
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/costos-pizza", tags=["Costos de pizza"])
 @router.get("/{cost_id}/ingredientes")
 def get_cost_ingredients(
     cost_id: int,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
     _principal=require_permission("LEER"),
 ) -> dict[str, Any]:
     ingredients = PizzaCostService(connection).get_ingredients(cost_id)

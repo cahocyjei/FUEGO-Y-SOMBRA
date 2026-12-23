@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
-from app.core.security import decode_token
+from app.core.security import AuthenticatedUser, decode_token, get_current_user
 from app.db.dependencies import get_db
 from app.main import app
 from app.services.passwords import hash_password, verify_password
@@ -67,6 +67,81 @@ class UserApiTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 409)
+        self.connection.commit.assert_not_called()
+
+    def test_update_user_data_for_user_id_two(self) -> None:
+        self.cursor.fetchone.return_value = (2,)
+        app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+            idUsuario=2,
+            role="customer",
+        )
+        response = self.client.patch(
+            "/api/v1/usuarios/2/datos",
+            json={
+                "nombre": "Camilo Andres Cabarcas",
+                "documento": "1142921658",
+                "telefono": "3004342281",
+                "fecha_nacimiento": "2008-11-22",
+                "direccion": "Luis Carlos Galan",
+                "pais": "Colombia",
+                "ciudad": "Cartagena",
+                "departamento": "Bolivar",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["idUsuario"], 2)
+        self.assertEqual(
+            response.json()["datos_usuario"]["fecha_nacimiento"],
+            "2008-11-22",
+        )
+        self.assertIn("ON CONFLICT (idUsuario) DO UPDATE", self.cursor.execute.call_args_list[1].args[0])
+        self.connection.commit.assert_called_once_with()
+
+    def test_update_user_data_rejects_unknown_user(self) -> None:
+        self.cursor.fetchone.return_value = None
+        app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+            idUsuario=2,
+            role="customer",
+        )
+        response = self.client.patch(
+            "/api/v1/usuarios/2/datos",
+            json={
+                "nombre": "Camilo Andres Cabarcas",
+                "documento": "1142921658",
+                "telefono": "3004342281",
+                "fecha_nacimiento": "2008-11-22",
+                "direccion": "Luis Carlos Galan",
+                "pais": "Colombia",
+                "ciudad": "Cartagena",
+                "departamento": "Bolivar",
+            },
+        )
+
+        self.assertEqual(response.status_code, 404)
+        self.connection.commit.assert_not_called()
+
+    def test_update_user_data_for_another_user_is_forbidden(self) -> None:
+        app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(
+            idUsuario=1,
+            role="customer",
+        )
+        response = self.client.patch(
+            "/api/v1/usuarios/2/datos",
+            json={
+                "nombre": "Camilo Andres Cabarcas",
+                "documento": "1142921658",
+                "telefono": "3004342281",
+                "fecha_nacimiento": "2008-11-22",
+                "direccion": "Luis Carlos Galan",
+                "pais": "Colombia",
+                "ciudad": "Cartagena",
+                "departamento": "Bolivar",
+            },
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.cursor.execute.assert_not_called()
         self.connection.commit.assert_not_called()
 
     @patch("app.api.v1.endpoints.users.verify_password", return_value=True)
@@ -226,8 +301,8 @@ class UserApiTests(unittest.TestCase):
         executed_sql = "\n".join(
             call.args[0] for call in self.cursor.execute.call_args_list
         )
-        self.assertIn("UPDATE dbo.Usuario", executed_sql)
-        self.assertIn("UPDATE dbo.RefreshToken", executed_sql)
+        self.assertIn("UPDATE Usuario", executed_sql)
+        self.assertIn("UPDATE RefreshToken", executed_sql)
         self.connection.commit.assert_called_once_with()
 
     @patch("app.api.v1.endpoints.users.verify_password", return_value=True)

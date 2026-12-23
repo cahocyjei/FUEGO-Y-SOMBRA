@@ -1,6 +1,6 @@
 # FUEGO-Y-SOMBRA
 
-API REST con FastAPI y SQL Server.
+API REST con FastAPI y PostgreSQL alojado en Neon.
 
 ## Preparacion en Windows
 
@@ -17,26 +17,28 @@ API REST con FastAPI y SQL Server.
    pip install -r requirements-dev.txt
    ```
 
-3. Copia `.env.example` a `.env` y completa la configuracion local de SQL Server.
-   No subas `.env` al repositorio.
+3. Copia `.env.example` a `.env`, configura `DATABASE_URL` con la cadena de
+   conexión de Neon y ajusta los secretos de la API. No subas `.env` al
+   repositorio.
 
-4. Si la base de datos aun no tiene el esquema de la aplicacion, inicializalo
-   explicitamente:
-
-   ```powershell
-   python -m app.db.init
-   ```
-
-   El inicializador crea `customer`, `staff`, `delivery` y `admin`, sus permisos,
-   asigna `customer` a usuarios existentes sin rol y crea el usuario integrado
-   `FStroyka` con rol `admin`. Cambia `SUPER_ADMIN_INITIAL_PASSWORD` antes de
-   inicializar.
-
-5. Inicia el servidor:
+4. Configura `SUPER_ADMIN_INITIAL_PASSWORD` con una contraseña segura. La
+   aplicación inicializa el esquema, los roles y permisos al arrancar. Si no
+   existe `FStroyka`, lo crea con el rol `admin` y esa contraseña inicial:
 
    ```powershell
    uvicorn app.main:app --reload
    ```
+
+   Si `FStroyka` ya existe, el arranque conserva su contraseña y asegura que
+   tenga únicamente el rol `admin`. La contraseña inicial solo es obligatoria
+   cuando el usuario aún no existe. También puedes ejecutar
+   `python -m app.db.init` manualmente para inicializar la base de datos.
+
+## Iniciar el servidor
+
+```powershell
+uvicorn app.main:app --reload
+```
 
 La documentacion interactiva queda disponible en `/docs`; el estado de la API
 se consulta en `/health`.
@@ -61,8 +63,8 @@ Los recursos ofrecen `GET` para listar y consultar por ID, `POST` para crear,
 - `/api/v1/pizzas`
 - `POST /api/v1/usuarios/registro` registra un usuario; acepta `nombre_usuario`,
   `email`, `password` y opcionalmente `datos_usuario`.
-- `POST /api/v1/usuarios/login` valida `nombre_usuario` y `password`.
-- `POST /api/v1/usuarios/login` devuelve access y refresh tokens.
+- `POST /api/v1/usuarios/login` valida `nombre_usuario` y `password`, y devuelve
+  tokens de acceso y renovacion.
 - `POST /api/v1/usuarios/refresh` rota el refresh token.
 - `POST /api/v1/usuarios/recuperar-password` inicia la recuperacion por correo.
 - `POST /api/v1/usuarios/restablecer-password` confirma el restablecimiento con el token recibido.
@@ -91,20 +93,20 @@ erDiagram
     Usuario ||--o| DatosUsuario : tiene
     Usuario {
         int idUsuario PK
-        nvarchar nombre_usuario UK
-        nvarchar email UK
-        nvarchar password_hash
+        varchar nombre_usuario UK
+        varchar email UK
+        varchar password_hash
     }
     DatosUsuario {
         int idUsuario PK, FK
-        nvarchar nombre
-        nvarchar documento
-        nvarchar telefono
+        varchar nombre
+        varchar documento
+        varchar telefono
         date fecha_nacimiento
-        nvarchar direccion
-        nvarchar pais
-        nvarchar ciudad
-        nvarchar departamento
+        varchar direccion
+        varchar pais
+        varchar ciudad
+        varchar departamento
     }
 ```
 
@@ -114,7 +116,8 @@ Operaciones de negocio adicionales:
 - `POST /api/v1/pizzas/calcular` calcula el costo total y precio de venta; `idPizza` opcional indica que se actualice una pizza existente.
 - `GET /api/v1/costos-pizza/{cost_id}/ingredientes` devuelve el detalle del ingrediente asociado al costo.
 
-La API no crea ni modifica el esquema de la base de datos al arrancar.
+El arranque de la API crea las tablas que falten y asegura los roles, permisos
+y el usuario administrador integrado.
 
 ## Probar solicitudes desde VS Code
 
@@ -128,6 +131,10 @@ no son consultas SQL directas.
    desde Extensions en VS Code.
 2. Inicia la API con `uvicorn app.main:app --reload`.
 3. Abre un archivo `.http` y selecciona **Send Request** sobre la solicitud.
+   Los ejemplos configuran `@apiBase` como `{{baseUrl}}/api/v1`; actualiza
+   `@baseUrl` si la API corre en otro host o puerto. En los archivos con rutas
+   protegidas, ejecuta primero la solicitud `iniciarSesion` de ese mismo
+   archivo para obtener el token.
 4. En `01-consultas.http`, reemplaza los IDs de ejemplo por IDs existentes.
    Las solicitudes `POST` y `PUT` escriben en la base de datos; `DELETE`
    elimina registros. Prueba las escrituras y eliminaciones solo con una base

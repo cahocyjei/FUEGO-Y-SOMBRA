@@ -3,7 +3,7 @@ from secrets import token_urlsafe
 from smtplib import SMTP, SMTPException
 from typing import Any
 
-import pyodbc
+import psycopg
 from fastapi import APIRouter, Depends
 
 from app.core.config import settings
@@ -45,11 +45,11 @@ def _send_reset_email(email: str, reset_token: str) -> None:
 @router.post("/password-recovery/request")
 def request_password_recovery(
     payload: PasswordRecoveryRequest,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
 ) -> dict[str, Any]:
     cursor = connection.cursor()
     cursor.execute(
-        "SELECT idUsuario FROM dbo.Usuario WHERE email = ?",
+        "SELECT idUsuario FROM Usuario WHERE email = %s",
         (payload.email,),
     )
     row = cursor.fetchone()
@@ -63,10 +63,10 @@ def request_password_recovery(
     user_id = int(row[0])
     cursor.execute(
         """
-        UPDATE dbo.PasswordResetToken
-        SET used_at = COALESCE(used_at, SYSUTCDATETIME())
-        WHERE idUsuario = ? AND used_at IS NULL
-          AND expires_at > SYSUTCDATETIME()
+        UPDATE PasswordResetToken
+        SET used_at = COALESCE(used_at, CURRENT_TIMESTAMP)
+        WHERE idUsuario = %s AND used_at IS NULL
+          AND expires_at > CURRENT_TIMESTAMP
         """,
         (user_id,),
     )
@@ -75,8 +75,8 @@ def request_password_recovery(
     token_hash = sha256(reset_token.encode()).hexdigest()
     cursor.execute(
         """
-        INSERT INTO dbo.PasswordResetToken (idUsuario, token_hash, expires_at)
-        VALUES (?, ?, DATEADD(MINUTE, ?, SYSUTCDATETIME()))
+        INSERT INTO PasswordResetToken (idUsuario, token_hash, expires_at)
+        VALUES (%s, %s, CURRENT_TIMESTAMP + (%s * INTERVAL '1 minute'))
         """,
         (user_id, token_hash, settings.password_reset_token_minutes),
     )
@@ -92,17 +92,17 @@ def request_password_recovery(
 @router.post("/password-recovery/confirm")
 def reset_password(
     payload: PasswordResetRequest,
-    connection: pyodbc.Connection = Depends(get_db),
+    connection: psycopg.Connection = Depends(get_db),
 ) -> dict[str, str]:
     token_hash = sha256(payload.token.encode()).hexdigest()
     cursor = connection.cursor()
     cursor.execute(
         """
         SELECT idPasswordResetToken, idUsuario
-        FROM dbo.PasswordResetToken
-        WHERE token_hash = ?
+        FROM PasswordResetToken
+        WHERE token_hash = %s
           AND used_at IS NULL
-          AND expires_at > SYSUTCDATETIME()
+          AND expires_at > CURRENT_TIMESTAMP
         """,
         (token_hash,),
     )
@@ -117,19 +117,19 @@ def reset_password(
     reset_id = int(row[0])
     user_id = int(row[1])
     cursor.execute(
-        "UPDATE dbo.Usuario SET password_hash = ? WHERE idUsuario = ?",
+        "UPDATE Usuario SET password_hash = %s WHERE idUsuario = %s",
         (hash_password(payload.new_password), user_id),
     )
     cursor.execute(
-        "UPDATE dbo.PasswordResetToken SET used_at = SYSUTCDATETIME() WHERE idPasswordResetToken = ?",
+        "UPDATE PasswordResetToken SET used_at = CURRENT_TIMESTAMP WHERE idPasswordResetToken = %s",
         (reset_id,),
     )
     cursor.execute(
-        "UPDATE dbo.PasswordResetToken SET used_at = SYSUTCDATETIME() WHERE idUsuario = ? AND used_at IS NULL",
+        "UPDATE PasswordResetToken SET used_at = CURRENT_TIMESTAMP WHERE idUsuario = %s AND used_at IS NULL",
         (user_id,),
     )
     cursor.execute(
-        "UPDATE dbo.RefreshToken SET revoked_at = SYSUTCDATETIME() WHERE idUsuario = ? AND revoked_at IS NULL",
+        "UPDATE RefreshToken SET revoked_at = CURRENT_TIMESTAMP WHERE idUsuario = %s AND revoked_at IS NULL",
         (user_id,),
     )
     connection.commit()

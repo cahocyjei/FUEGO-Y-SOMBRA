@@ -1,14 +1,14 @@
 from datetime import date
 from typing import Any
 
-import pyodbc
+import psycopg
 
 from app.repositories.base import BaseRepository
 from app.repositories.resources import INVENTARIO
 
 
 class InventoryService:
-    def __init__(self, connection: pyodbc.Connection):
+    def __init__(self, connection: psycopg.Connection):
         self.connection = connection
 
     def recalculate_stock(
@@ -21,8 +21,8 @@ class InventoryService:
         cursor.execute(
             """
             SELECT COALESCE(SUM(entrada), 0)
-            FROM dbo.EntradaP
-            WHERE idProducto = ?
+            FROM EntradaP
+            WHERE idProducto = %s
             """,
             (product_id,),
         )
@@ -30,8 +30,8 @@ class InventoryService:
         cursor.execute(
             """
             SELECT COALESCE(SUM(salida), 0)
-            FROM dbo.SalidaP
-            WHERE idProducto = ?
+            FROM SalidaP
+            WHERE idProducto = %s
             """,
             (product_id,),
         )

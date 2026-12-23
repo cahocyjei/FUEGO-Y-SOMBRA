@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    
+
+    {
+      "name": "Python: Modo Desarrollo (dotenv)",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/main.py",
+      "python": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "console": "integratedTerminal",
+      "justMyCode": true,
+      // load_dotenv() uses override=False by default: existing terminal variables win over .env.
+      // Restart the terminal or clear stale variables after changing .env.
+      "env": {
+        "APP_ENV": "development"
+      }
+    }
+  ]
+}

@@ -1,13 +1,13 @@
 from typing import Any
 
-import pyodbc
+import psycopg
 
 from app.repositories.base import BaseRepository
 from app.repositories.resources import COSTOS_PIZZA
 
 
 class PizzaCostService:
-    def __init__(self, connection: pyodbc.Connection):
+    def __init__(self, connection: psycopg.Connection):
         self.connection = connection
 
     def get_ingredients(self, cost_id: int) -> dict[str, Any] | None:
@@ -27,14 +27,14 @@ class PizzaCostService:
                 p.empaque,
                 cp.cantidad_gramos,
                 cp.total
-            FROM dbo.CostoPizza AS cp
-            INNER JOIN dbo.NombrePizza AS np
+            FROM CostoPizza AS cp
+            INNER JOIN NombrePizza AS np
                 ON np.idNombreP = cp.idNombreP
-            INNER JOIN dbo.Tamano AS t
+            INNER JOIN Tamano AS t
                 ON t.idTamano = cp.idTamano
-            INNER JOIN dbo.Producto AS p
+            INNER JOIN Producto AS p
                 ON p.idProducto = cp.idProducto
-            WHERE cp.idCostoPizza = ?
+            WHERE cp.idCostoPizza = %s
             """,
             (cost_id,),
         )
