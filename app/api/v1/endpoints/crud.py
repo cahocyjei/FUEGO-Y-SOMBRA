@@ -1,12 +1,24 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 
 from app.db.dependencies import get_db, require_permission
-from app.repositories.base import BaseRepository, Resource
+from app.repositories.base import Resource
+from app.services.resources import ResourceService
+
+
+CreateHandler = Callable[
+    [psycopg.Connection, BaseModel],
+    dict[str, Any],
+]
+
+UpdateHandler = Callable[
+    [psycopg.Connection, int, BaseModel],
+    dict[str, Any],
+]
 
 
 @dataclass(frozen=True)
@@ -16,6 +28,10 @@ class CrudDefinition:
     resource: Resource
     create_schema: type[BaseModel]
     read_schema: type[BaseModel]
+    create_handler: CreateHandler | None = None
+    create_response_schema: type[BaseModel] | None = None
+    update_schema: type[BaseModel] | None = None
+    update_handler: UpdateHandler | None = None
 
 
 def build_crud_router(definition: CrudDefinition) -> APIRouter:
@@ -32,7 +48,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
         connection: psycopg.Connection = Depends(get_db),
         _principal=None if public_read else require_permission("LEER"),
     ) -> list[dict[str, Any]]:
-        return BaseRepository(connection, definition.resource).get_all()
+        return ResourceService(connection, definition.resource).list()
 
     list_records.__name__ = f"list_{definition.path.replace('-', '_')}"
     router.add_api_route(
@@ -48,10 +64,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
         connection: psycopg.Connection = Depends(get_db),
         _principal=None if public_read else require_permission("LEER"),
     ) -> dict[str, Any]:
-        record = BaseRepository(connection, definition.resource).get_by_id(record_id)
-        if record is None:
-            raise HTTPException(status_code=404, detail="Record not found")
-        return record
+        return ResourceService(connection, definition.resource).get(record_id)
 
     get_record.__name__ = f"get_{definition.path.replace('-', '_')}"
     router.add_api_route(
@@ -67,12 +80,12 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
         connection: psycopg.Connection = Depends(get_db),
         _principal=require_permission("CREAR"),
     ) -> dict[str, Any]:
-        repository = BaseRepository(connection, definition.resource)
-        record_id = repository.create(payload.model_dump())
-        record = repository.get_by_id(record_id)
-        if record is None:
-            raise RuntimeError("The created record could not be read")
-        return record
+        if definition.create_handler is not None:
+            return definition.create_handler(connection, payload)
+
+        return ResourceService(connection, definition.resource).create(
+            payload.model_dump()
+        )
 
     create_record.__name__ = f"create_{definition.path.replace('-', '_')}"
     create_record.__annotations__["payload"] = definition.create_schema
@@ -81,7 +94,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
         create_record,
         methods=["POST"],
         status_code=status.HTTP_201_CREATED,
-        response_model=definition.read_schema,
+        response_model=definition.create_response_schema or definition.read_schema,
         name=create_record.__name__,
     )
 
@@ -91,16 +104,16 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
         connection: psycopg.Connection = Depends(get_db),
         _principal=require_permission("ACTUALIZAR"),
     ) -> dict[str, Any]:
-        repository = BaseRepository(connection, definition.resource)
-        if not repository.update(record_id, payload.model_dump()):
-            raise HTTPException(status_code=404, detail="Record not found")
-        record = repository.get_by_id(record_id)
-        if record is None:
-            raise RuntimeError("The updated record could not be read")
-        return record
+        if definition.update_handler is not None:
+            return definition.update_handler(connection, record_id, payload)
+        return ResourceService(connection, definition.resource).update(
+            record_id, payload.model_dump()
+        )
 
     update_record.__name__ = f"update_{definition.path.replace('-', '_')}"
-    update_record.__annotations__["payload"] = definition.create_schema
+    update_record.__annotations__["payload"] = (
+        definition.update_schema or definition.create_schema
+    )
     router.add_api_route(
         "/{record_id}",
         update_record,
@@ -114,8 +127,7 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
         connection: psycopg.Connection = Depends(get_db),
         _principal=require_permission("ELIMINAR"),
     ) -> Response:
-        if not BaseRepository(connection, definition.resource).delete(record_id):
-            raise HTTPException(status_code=404, detail="Record not found")
+        ResourceService(connection, definition.resource).delete(record_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     delete_record.__name__ = f"delete_{definition.path.replace('-', '_')}"

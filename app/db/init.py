@@ -4,6 +4,8 @@ from app.core.config import (
     SUPER_ADMIN_INITIAL_PASSWORD,
     SUPER_ADMIN_USERNAME,
 )
+from app.db.migrations import apply_migrations
+from app.repositories.roles import RoleRepository
 from app.services.passwords import hash_password
 
 
@@ -25,6 +27,10 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
             (name, description),
         )
     permissions = (
+        ("LEER", "Consultar recursos"),
+        ("CREAR", "Crear recursos"),
+        ("ACTUALIZAR", "Actualizar recursos"),
+        ("ELIMINAR", "Eliminar recursos"),
         ("REGISTRO", "Registrarse como usuario"),
         ("LOGIN", "Iniciar sesion"),
         ("LEER_MENU", "Consultar menu"),
@@ -109,11 +115,6 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
         """
     )
 
-    cursor.execute("SELECT idRol FROM Rol WHERE nombre = 'admin'")
-    admin_role = cursor.fetchone()
-    if admin_role is None:
-        raise RuntimeError("Could not find the admin role")
-
     cursor.execute(
         "SELECT idUsuario FROM Usuario WHERE nombre_usuario = %s",
         (SUPER_ADMIN_USERNAME,),
@@ -151,13 +152,8 @@ def seed_roles_permissions_and_superadmin(connection) -> None:
         superadmin_id = int(superadmin[0])
 
     cursor.execute("DELETE FROM UsuarioRol WHERE idUsuario = %s", (superadmin_id,))
-    cursor.execute(
-        """
-        INSERT INTO UsuarioRol (idUsuario, idRol)
-        VALUES (%s, %s)
-        """,
-        (superadmin_id, int(admin_role[0])),
-    )
+    if not RoleRepository(connection).assign_role(superadmin_id, "admin"):
+        raise RuntimeError("Could not assign the admin role to the administrator user")
 
     cursor.execute(
         """
@@ -176,6 +172,7 @@ def initialize_database() -> None:
     connection = get_connection()
     try:
         initialize_schema(connection)
+        apply_migrations(connection)
         seed_roles_permissions_and_superadmin(connection)
     finally:
         connection.close()

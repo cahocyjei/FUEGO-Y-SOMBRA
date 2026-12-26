@@ -3,8 +3,8 @@ from typing import Any
 from uuid import uuid4
 
 import jwt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import HTTPException, status
+from fastapi.security import HTTPBearer
 
 from app.core.config import settings
 
@@ -60,26 +60,3 @@ def decode_token(token: str, expected_type: str = "access") -> dict[str, Any]:
     if claims.get("type") != expected_type:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Tipo de token invalido", headers={"WWW-Authenticate": "Bearer"})
     return claims
-
-
-def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> AuthenticatedUser:
-    if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Se requiere un token Bearer", headers={"WWW-Authenticate": "Bearer"})
-    claims = decode_token(credentials.credentials, "access")
-    try:
-        user_id = int(claims["sub"])
-        role = str(claims["role"])
-    except (KeyError, TypeError, ValueError) as error:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token sin claims requeridos", headers={"WWW-Authenticate": "Bearer"}) from error
-    if role not in {"customer", "staff", "delivery", "admin"}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Rol invalido")
-    return AuthenticatedUser(idUsuario=user_id, nombre_usuario="", role=role)
-
-
-def require_roles(*allowed_roles: str):
-    def dependency(principal: AuthenticatedUser = Depends(get_current_user)) -> AuthenticatedUser:
-        if principal.role not in allowed_roles:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes permisos para realizar esta accion")
-        return principal
-
-    return Depends(dependency)

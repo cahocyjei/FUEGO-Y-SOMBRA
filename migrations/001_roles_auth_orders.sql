@@ -1,5 +1,3 @@
-BEGIN;
-
 ALTER TABLE Rol DROP CONSTRAINT IF EXISTS CK_Rol_nombre;
 
 UPDATE Rol SET nombre = 'admin'
@@ -63,5 +61,3 @@ CREATE TABLE IF NOT EXISTS PedidoDetalle (
     CONSTRAINT FK_PedidoDetalle_Pizza
         FOREIGN KEY (idPizza) REFERENCES Pizza(idPizza)
 );
-
-COMMIT;

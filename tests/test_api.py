@@ -64,9 +64,8 @@ class ApiTests(unittest.TestCase):
         }
         app.dependency_overrides[get_db] = lambda: object()
         try:
-            with patch("app.api.v1.endpoints.crud.BaseRepository") as repository:
-                repository.return_value.create.return_value = 12
-                repository.return_value.get_by_id.return_value = record
+            with patch("app.api.v1.endpoints.crud.ResourceService") as service:
+                service.return_value.create.return_value = record
                 response = self.client.post(
                     "/api/v1/productos/",
                     json={
@@ -80,3 +79,22 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json(), record)
+
+    def test_create_tamano_returns_postgres_column_names_in_api_casing(self) -> None:
+        record = {"idTamano": 1, "tamano": "personal", "porciones": 4}
+        app.dependency_overrides[get_db] = lambda: object()
+        try:
+            with patch("app.api.v1.endpoints.crud.ResourceService") as service:
+                service.return_value.create.return_value = record
+                response = self.client.post(
+                    "/api/v1/tamanos/",
+                    json={"tamano": "personal", "porciones": 4},
+                )
+        finally:
+            app.dependency_overrides.clear()
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            response.json(),
+            {"idTamano": 1, "tamano": "personal", "porciones": 4},
+        )

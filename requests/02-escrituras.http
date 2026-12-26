@@ -1,0 +1,292 @@
+@baseUrl = http://127.0.0.1:8000
+@apiBase = {{baseUrl}}/api/v1
+
+# ADVERTENCIA: POST y PUT modifican la base de datos.
+# Usa una base de pruebas y IDs de relaciones que ya existan.
+@productId = 5
+@pastaBaseId = 1
+@tomateProductId = 3
+@aceiteProductId = 4
+@azucarProductId = 5
+@salProductId = 6
+@oreganoProductId = 7
+@ajoProductId = 8
+@priceId = 1
+@entryId = 1
+@exitId = 1
+@inventoryId = 1
+@pizzaNameId = 1
+@sizeId = 1
+@pizzaCostId = 1
+@pizzaId = 1
+
+### Iniciar sesion para las escrituras
+# @name iniciarSesion
+# @prompt nombre_usuario Nombre de usuario
+# @prompt password Contrasena
+POST {{apiBase}}/usuarios/login
+Content-Type: application/json
+
+{
+  "nombre_usuario": "{{nombre_usuario}}",
+  "password": "{{password}}"
+}
+
+###
+@accessToken = {{iniciarSesion.response.body.$.access_token}}
+
+### Crear producto
+POST {{apiBase}}/productos/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "nombre": "Ajo",
+  "marca": "Ara",
+  "empaque": "Kilo",
+  "unixEmpaque": 1,
+  "pesoGr": 1000
+}
+
+### Actualizar producto (reemplaza todos sus campos)
+PUT {{apiBase}}/productos/{{productId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "nombre": "Queso Mozarella",
+  "marca": "Vaquerita",
+  "empaque": "Bloque",
+  "unixEmpaque": 1,
+  "pesoGr": 2500
+}
+
+### Crear pasta base (IDs existentes y cantidades en gramos; responde con peso_total y precio_total)
+POST {{apiBase}}/pasta-base/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "tomate": {{tomateProductId}},
+  "aceite": {{aceiteProductId}},
+  "azucar": {{azucarProductId}},
+  "sal": {{salProductId}},
+  "oregano": {{oreganoProductId}},
+  "ajo": {{ajoProductId}},
+  "estado": true,
+  "cantidad_tomate": 1000,
+  "cantidad_aceite": 50,
+  "cantidad_azucar": 30,
+  "cantidad_sal": 10,
+  "cantidad_oregano": 3,
+  "cantidad_ajo": 20
+}
+
+### Actualizar pasta base
+PUT {{apiBase}}/pasta-base/{{pastaBaseId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "tomate": {{tomateProductId}},
+  "aceite": {{aceiteProductId}},
+  "azucar": {{azucarProductId}},
+  "sal": {{salProductId}},
+  "oregano": {{oreganoProductId}},
+  "ajo": {{ajoProductId}},
+  "estado": true
+}
+
+### Crear precio (requiere idProducto existente)
+POST {{apiBase}}/precios/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-23",
+  "idProducto": {{productId}},
+  "precioUnid": 4000,
+  "precioGr": 4,
+  "estado": true
+}
+
+### Actualizar precio
+PUT {{apiBase}}/precios/{{priceId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "precioUnid": 2600,
+  "precioGr": 2.6,
+  "estado": true
+}
+
+### Crear entrada (requiere idProducto existente)
+POST {{apiBase}}/entradas/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "entrada": 1000,
+  "empaque": "Bolsa"
+}
+
+### Actualizar entrada
+PUT {{apiBase}}/entradas/{{entryId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "entrada": 1200,
+  "empaque": "Bolsa"
+}
+
+### Crear salida (requiere idProducto existente)
+POST {{apiBase}}/salidas/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "salida": 100,
+  "empaque": "Bolsa"
+}
+
+### Actualizar salida
+PUT {{apiBase}}/salidas/{{exitId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "salida": 120,
+  "empaque": "Bolsa"
+}
+
+### Crear registro de inventario
+POST {{apiBase}}/inventario/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "stock": 900
+}
+
+### Actualizar registro de inventario
+PUT {{apiBase}}/inventario/{{inventoryId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "fecha": "2026-12-15",
+  "idProducto": {{productId}},
+  "stock": 900
+}
+
+### Crear nombre de pizza
+POST {{apiBase}}/nombres-pizza/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "nombre": "Llama Caribeña"
+}
+
+### Actualizar nombre de pizza
+PUT {{apiBase}}/nombres-pizza/{{pizzaNameId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "nombre": "Pizza actualizada"
+}
+
+### Crear tamano (tamano debe ser unico)
+POST {{apiBase}}/tamanos/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "tamano": "grande",
+  "porciones": 10
+}
+
+### Actualizar tamano
+PUT {{apiBase}}/tamanos/{{sizeId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "tamano": "Tamano actualizado",
+  "porciones": 8
+}
+
+### Crear costo de pizza (requiere IDs existentes)
+POST {{apiBase}}/costos-pizza/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 100,
+  "idGramaje": 1,
+  "total": 500
+}
+
+### Actualizar costo de pizza
+PUT {{apiBase}}/costos-pizza/{{pizzaCostId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 120,
+  "idGramaje": 1,
+  "total": 600
+}
+
+### Crear pizza (requiere IDs existentes)
+POST {{apiBase}}/pizzas/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 100,
+  "idGramaje": 1,
+  "total": 500,
+  "porcentajeVentCosto": 40,
+  "precioVenta": 700
+}
+
+### Actualizar pizza (reemplaza todos sus campos)
+PUT {{apiBase}}/pizzas/{{pizzaId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "idNombreP": {{pizzaNameId}},
+  "idTamano": {{sizeId}},
+  "idProducto": {{productId}},
+  "cantidad_gramos": 100,
+  "idGramaje": 1,
+  "total": 500,
+  "porcentajeVentCosto": 40,
+  "precioVenta": 700
+}

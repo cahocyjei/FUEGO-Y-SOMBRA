@@ -1,7 +1,7 @@
 from typing import Any
 
 import psycopg
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
 from app.db.dependencies import get_db, require_permission
 from app.schemas.resources import InventarioRead, StockRecalculation
@@ -18,9 +18,6 @@ def recalculate_stock(
     connection: psycopg.Connection = Depends(get_db),
     _principal=require_permission("ACTUALIZAR"),
 ) -> dict[str, Any]:
-    record = InventoryService(connection).recalculate_stock(
+    return InventoryService(connection).recalculate_stock(
         product_id, data.fecha, data.idInventario
     )
-    if record is None:
-        raise HTTPException(status_code=404, detail="Inventory record not found")
-    return record
