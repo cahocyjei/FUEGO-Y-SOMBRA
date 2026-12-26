@@ -33,7 +33,6 @@ class BaseRepository:
         result = cursor.fetchone()
         if result is None:
             raise RuntimeError("The database did not return the created record ID")
-        self.connection.commit()
         return int(result[0])
 
     def get_by_id(self, entity_id: int) -> dict[str, Any] | None:
@@ -46,8 +45,7 @@ class BaseRepository:
         row = cursor.fetchone()
         if row is None:
             return None
-        columns = [column[0] for column in cursor.description]
-        return dict(zip(columns, row))
+        return self._row_to_dict(cursor, row)
 
     def get_all(self) -> list[dict[str, Any]]:
         cursor = self.connection.cursor()
@@ -55,8 +53,7 @@ class BaseRepository:
             f"SELECT * FROM {self.resource.table} "
             f"ORDER BY {self.resource.primary_key}"
         )
-        columns = [column[0] for column in cursor.description]
-        return [dict(zip(columns, row)) for row in cursor.fetchall()]
+        return [self._row_to_dict(cursor, row) for row in cursor.fetchall()]
 
     def update(self, entity_id: int, values: Mapping[str, Any]) -> bool:
         self._validate_columns(values)
@@ -67,7 +64,6 @@ class BaseRepository:
             f"WHERE {self.resource.primary_key} = %s",
             tuple(values[column] for column in self.resource.columns) + (entity_id,),
         )
-        self.connection.commit()
         return cursor.rowcount > 0
 
     def delete(self, entity_id: int) -> bool:
@@ -77,9 +73,18 @@ class BaseRepository:
             f"WHERE {self.resource.primary_key} = %s",
             (entity_id,),
         )
-        self.connection.commit()
         return cursor.rowcount > 0
 
     def _validate_columns(self, values: Mapping[str, Any]) -> None:
         if set(values) != set(self.resource.columns):
             raise ValueError("Values must match the configured resource columns")
+
+    def _row_to_dict(
+        self, cursor: psycopg.Cursor[Any], row: tuple[Any, ...]
+    ) -> dict[str, Any]:
+        resource_columns = (self.resource.primary_key, *self.resource.columns)
+        canonical_names = {column.casefold(): column for column in resource_columns}
+        return {
+            canonical_names.get(column[0].casefold(), column[0]): value
+            for column, value in zip(cursor.description, row)
+        }

@@ -1,0 +1,122 @@
+@baseUrl = http://127.0.0.1:8000
+@apiBase = {{baseUrl}}/api/v1
+@accessToken = {{iniciarSesion.response.body.$.access_token}}
+
+# Sustituye estos IDs por registros existentes en tu base de datos.
+@productId = 1
+@pastaBaseId = 1
+@priceId = 1
+@entryId = 1
+@exitId = 1
+@inventoryId = 1
+@pizzaNameId = 1
+@sizeId = 1
+@pizzaCostId = 1
+@pizzaId = 1
+
+### Iniciar sesion para consultas protegidas
+# @name iniciarSesion
+# @prompt nombre_usuario Nombre de usuario
+# @prompt password Contrasena
+POST {{apiBase}}/usuarios/login
+Content-Type: application/json
+
+{
+  "nombre_usuario": "{{nombre_usuario}}",
+  "password": "{{password}}"
+}
+
+### Listar productos
+GET {{apiBase}}/productos/
+Accept: application/json
+
+### Obtener producto por ID
+GET {{apiBase}}/productos/{{productId}}
+Accept: application/json
+
+### Listar pastas base
+GET {{apiBase}}/pasta-base/
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Obtener pasta base por ID
+GET {{apiBase}}/pasta-base/{{pastaBaseId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Listar precios
+GET {{apiBase}}/precios/
+Accept: application/json
+
+### Obtener precio por ID
+GET {{apiBase}}/precios/{{priceId}}
+Accept: application/json
+
+### Listar entradas de inventario
+GET {{apiBase}}/entradas/
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Obtener entrada por ID
+GET {{apiBase}}/entradas/{{entryId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Listar salidas de inventario
+GET {{apiBase}}/salidas/
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Obtener salida por ID
+GET {{apiBase}}/salidas/{{exitId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Listar registros de inventario
+GET {{apiBase}}/inventario/
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Obtener registro de inventario por ID
+GET {{apiBase}}/inventario/{{inventoryId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Listar nombres de pizza
+GET {{apiBase}}/nombres-pizza/
+Accept: application/json
+
+### Obtener nombre de pizza por ID
+GET {{apiBase}}/nombres-pizza/{{pizzaNameId}}
+Accept: application/json
+
+### Listar tamanos
+GET {{apiBase}}/tamanos/
+Accept: application/json
+
+### Obtener tamano por ID
+GET {{apiBase}}/tamanos/{{sizeId}}
+Accept: application/json
+
+### Listar costos de pizza
+GET {{apiBase}}/costos-pizza/
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Obtener costo de pizza por ID
+GET {{apiBase}}/costos-pizza/{{pizzaCostId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Consultar ingredientes asociados al costo
+GET {{apiBase}}/costos-pizza/{{pizzaCostId}}/ingredientes
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Listar pizzas
+GET {{apiBase}}/pizzas/
+Accept: application/json
+
+### Obtener pizza por ID
+GET {{apiBase}}/pizzas/{{pizzaId}}
+Accept: application/json

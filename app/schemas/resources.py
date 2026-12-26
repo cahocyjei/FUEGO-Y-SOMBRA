@@ -93,6 +93,51 @@ class ProductoRead(ProductoCreate):
     idProducto: int
 
 
+class PastaBaseFields(APIModel):
+    tomate: int = Field(gt=0)
+    aceite: int = Field(gt=0)
+    azucar: int = Field(gt=0)
+    sal: int = Field(gt=0)
+    oregano: int = Field(gt=0)
+    ajo: int = Field(gt=0)
+    estado: Literal[True] = True
+
+
+class PastaBaseCreate(PastaBaseFields):
+    cantidad_tomate: int = Field(ge=0)
+    cantidad_aceite: int = Field(ge=0)
+    cantidad_azucar: int = Field(ge=0)
+    cantidad_sal: int = Field(ge=0)
+    cantidad_oregano: int = Field(ge=0)
+    cantidad_ajo: int = Field(ge=0)
+
+
+class PastaBaseRead(PastaBaseFields):
+    idPastaBase: int
+    cantidad_tomate: int = Field(ge=0)
+    cantidad_aceite: int = Field(ge=0)
+    cantidad_azucar: int = Field(ge=0)
+    cantidad_sal: int = Field(ge=0)
+    cantidad_oregano: int = Field(ge=0)
+    cantidad_ajo: int = Field(ge=0)
+    peso_total: int = Field(ge=0)
+    precio_total: float = Field(ge=0)
+
+
+class PastaBaseUpdate(PastaBaseFields):
+    cantidad_tomate: int | None = Field(default=None, ge=0)
+    cantidad_aceite: int | None = Field(default=None, ge=0)
+    cantidad_azucar: int | None = Field(default=None, ge=0)
+    cantidad_sal: int | None = Field(default=None, ge=0)
+    cantidad_oregano: int | None = Field(default=None, ge=0)
+    cantidad_ajo: int | None = Field(default=None, ge=0)
+
+
+class PastaBaseCreated(PastaBaseRead):
+    peso_total: int
+    precio_total: float
+
+
 class PrecioCreate(APIModel):
     fecha: date
     idProducto: int

@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 from fastapi.testclient import TestClient
 
-from app.db.init import seed_roles_permissions_and_superadmin
+from app.db.init import initialize_database, seed_roles_permissions_and_superadmin
 from app.main import app
 
 
@@ -11,9 +11,10 @@ class DatabaseInitializationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.connection = Mock()
         self.cursor = self.connection.cursor.return_value
+        self.cursor.rowcount = 1
 
     def test_existing_superadmin_keeps_password_and_gets_only_admin_role(self) -> None:
-        self.cursor.fetchone.side_effect = [(4,), (77,)]
+        self.cursor.fetchone.side_effect = [(77,)]
 
         seed_roles_permissions_and_superadmin(self.connection)
 
@@ -27,7 +28,7 @@ class DatabaseInitializationTests(unittest.TestCase):
             for call in self.cursor.execute.call_args_list
             if "INSERT INTO UsuarioRol (idUsuario, idRol)" in call.args[0]
         )
-        self.assertEqual(role_insert.args[1], (77, 4))
+        self.assertEqual(role_insert.args[1], (77, "admin"))
         self.connection.commit.assert_called_once_with()
 
     @patch("app.db.init.hash_password", return_value="hashed-initial-password")
@@ -35,7 +36,7 @@ class DatabaseInitializationTests(unittest.TestCase):
     def test_missing_superadmin_is_created_with_admin_role(
         self, hash_password_mock: Mock
     ) -> None:
-        self.cursor.fetchone.side_effect = [(4,), None, (77,)]
+        self.cursor.fetchone.side_effect = [None, (77,)]
 
         seed_roles_permissions_and_superadmin(self.connection)
 
@@ -58,12 +59,12 @@ class DatabaseInitializationTests(unittest.TestCase):
             for call in self.cursor.execute.call_args_list
             if "INSERT INTO UsuarioRol (idUsuario, idRol)" in call.args[0]
         )
-        self.assertEqual(role_insert.args[1], (77, 4))
+        self.assertEqual(role_insert.args[1], (77, "admin"))
         self.connection.commit.assert_called_once_with()
 
     @patch("app.db.init.SUPER_ADMIN_INITIAL_PASSWORD", None)
     def test_missing_initial_password_prevents_admin_creation(self) -> None:
-        self.cursor.fetchone.side_effect = [(4,), None]
+        self.cursor.fetchone.side_effect = [None]
 
         with self.assertRaisesRegex(
             RuntimeError, "SUPER_ADMIN_INITIAL_PASSWORD must be set"
@@ -77,6 +78,22 @@ class DatabaseInitializationTests(unittest.TestCase):
             )
         )
         self.connection.commit.assert_not_called()
+
+    def test_database_initialization_runs_migrations_after_schema_setup(self) -> None:
+        with (
+            patch("app.db.init.get_connection", return_value=self.connection),
+            patch("app.db.init.initialize_schema") as initialize_schema,
+            patch("app.db.init.apply_migrations") as apply_migrations,
+            patch(
+                "app.db.init.seed_roles_permissions_and_superadmin"
+            ) as seed_roles,
+        ):
+            initialize_database()
+
+        initialize_schema.assert_called_once_with(self.connection)
+        apply_migrations.assert_called_once_with(self.connection)
+        seed_roles.assert_called_once_with(self.connection)
+        self.connection.close.assert_called_once_with()
 
     @patch("app.main.initialize_database")
     def test_application_initializes_database_on_startup(

@@ -12,6 +12,7 @@ from app.repositories.resources import (
     ENTRADAS,
     INVENTARIO,
     NOMBRES_PIZZA,
+    PASTA_BASE,
     PIZZAS,
     PRECIOS,
     PRODUCTOS,
@@ -27,6 +28,11 @@ from app.schemas.resources import (
     InventarioRead,
     NombrePizzaCreate,
     NombrePizzaRead,
+    PastaBaseCreate,
+    PastaBaseCreated,
+    PastaBaseFields,
+    PastaBaseRead,
+    PastaBaseUpdate,
     PizzaCreate,
     PizzaRead,
     PrecioCreate,
@@ -37,6 +43,10 @@ from app.schemas.resources import (
     SalidaRead,
     TamanoCreate,
     TamanoRead,
+)
+from app.services.pasta_base import (
+    create_pasta_base_record,
+    update_pasta_base_record,
 )
 
 
@@ -50,6 +60,17 @@ router.include_router(pizza_costs_router)
 
 definitions = (
     CrudDefinition("productos", "Productos", PRODUCTOS, ProductoCreate, ProductoRead),
+    CrudDefinition(
+        "pasta-base",
+        "Pasta base",
+        PASTA_BASE,
+        PastaBaseCreate,
+        PastaBaseRead,
+        create_handler=create_pasta_base_record,
+        create_response_schema=PastaBaseCreated,
+        update_schema=PastaBaseUpdate,
+        update_handler=update_pasta_base_record,
+    ),
     CrudDefinition("precios", "Precios", PRECIOS, PrecioCreate, PrecioRead),
     CrudDefinition("entradas", "Entradas", ENTRADAS, EntradaCreate, EntradaRead),
     CrudDefinition("salidas", "Salidas", SALIDAS, SalidaCreate, SalidaRead),

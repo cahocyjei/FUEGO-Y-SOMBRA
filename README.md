@@ -21,9 +21,11 @@ API REST con FastAPI y PostgreSQL alojado en Neon.
    conexión de Neon y ajusta los secretos de la API. No subas `.env` al
    repositorio.
 
-4. Configura `SUPER_ADMIN_INITIAL_PASSWORD` con una contraseña segura. La
-   aplicación inicializa el esquema, los roles y permisos al arrancar. Si no
-   existe `FStroyka`, lo crea con el rol `admin` y esa contraseña inicial:
+4. Configura `SUPER_ADMIN_INITIAL_PASSWORD` con una contraseña segura. Al
+   arrancar, la aplicación crea las tablas que falten y aplica una sola vez,
+   en orden y dentro de transacciones, las migraciones de `migrations/`;
+   registra las versiones aplicadas en `schema_migrations`. Si no existe
+   `FStroyka`, lo crea con el rol `admin` y esa contraseña inicial:
 
    ```powershell
    uvicorn app.main:app --reload
@@ -33,6 +35,11 @@ API REST con FastAPI y PostgreSQL alojado en Neon.
    tenga únicamente el rol `admin`. La contraseña inicial solo es obligatoria
    cuando el usuario aún no existe. También puedes ejecutar
    `python -m app.db.init` manualmente para inicializar la base de datos.
+
+   La migración de pasta base conserva columnas antiguas que ya no usa la API.
+   Si hay recetas existentes sin las referencias requeridas a productos, la
+   migración se detiene sin borrar esos datos; primero se deben completar esas
+   referencias.
 
 ## Iniciar el servidor
 
@@ -53,6 +60,7 @@ Los recursos ofrecen `GET` para listar y consultar por ID, `POST` para crear,
 `PUT` para reemplazar y `DELETE` para eliminar:
 
 - `/api/v1/productos`
+- `/api/v1/pasta-base`
 - `/api/v1/precios`
 - `/api/v1/entradas`
 - `/api/v1/salidas`
@@ -77,6 +85,12 @@ SHA-256 y se pueden revocar. Para JWT propio se requiere `JWT_SECRET`; el secret
 debe administrarse fuera del repositorio.
 
 ## Roles y permisos
+
+Los permisos efectivos se consultan desde `RolPermiso` y `Permiso` en cada
+solicitud autenticada. Cada usuario recibe un rol al crearse; sus permisos se
+heredan de las asignaciones de ese rol en la base de datos. Actualizar esas
+asignaciones se refleja en las siguientes solicitudes, incluso si el usuario
+ya tiene un token vigente.
 
 - `admin`: acceso total.
 - `staff`: consulta todos los pedidos y avanza estados operativos.
@@ -113,6 +127,8 @@ erDiagram
 Operaciones de negocio adicionales:
 
 - `POST /api/v1/inventario/stock/{product_id}/recalcular` recibe `{"fecha": "AAAA-MM-DD"}` y guarda el stock calculado; se puede incluir `idInventario` para actualizar un registro existente.
+- `PastaBase.calcular_peso_y_precio` recibe la cantidad en gramos y el precio por gramo de cada ingrediente y devuelve `(peso_total, precio_total)`.
+- Las pastas base se crean y actualizan con `estado: true`; su estado no se puede desactivar.
 - `POST /api/v1/pizzas/calcular` calcula el costo total y precio de venta; `idPizza` opcional indica que se actualice una pizza existente.
 - `GET /api/v1/costos-pizza/{cost_id}/ingredientes` devuelve el detalle del ingrediente asociado al costo.
 
@@ -123,7 +139,9 @@ y el usuario administrador integrado.
 
 Los archivos de la carpeta `requests/` contienen ejemplos HTTP para consultar
 la API, crear y actualizar registros, y ejecutar los calculos de inventario y
-precios de pizza. `05-usuarios.http` contiene solicitudes para registrar usuarios
+precios de pizza. `01-consultas.http` y `02-escrituras.http` incluyen consultas
+y escrituras para pastas base; sus ingredientes referencian productos existentes.
+`05-usuarios.http` contiene solicitudes para registrar usuarios
 con o sin datos personales e iniciar sesion. Estas solicitudes pasan por la API;
 no son consultas SQL directas.
 

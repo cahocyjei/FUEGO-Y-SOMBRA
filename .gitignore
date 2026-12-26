@@ -3,5 +3,7 @@ __pycache__/
 .venv/
 venv/
 *.http
+!requests/01-consultas.http
+!requests/02-escrituras.http
 node_modules/
 .neon

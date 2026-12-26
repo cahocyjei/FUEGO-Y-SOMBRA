@@ -4,7 +4,9 @@ from typing import Any
 import psycopg
 
 from app.repositories.base import BaseRepository
+from app.repositories.inventory import InventoryRepository
 from app.repositories.resources import INVENTARIO
+from app.services.errors import NotFoundError
 
 
 class InventoryService:
@@ -16,26 +18,10 @@ class InventoryService:
         product_id: int,
         effective_date: date,
         inventory_id: int | None = None,
-    ) -> dict[str, Any] | None:
-        cursor = self.connection.cursor()
-        cursor.execute(
-            """
-            SELECT COALESCE(SUM(entrada), 0)
-            FROM EntradaP
-            WHERE idProducto = %s
-            """,
-            (product_id,),
-        )
-        entries = float(cursor.fetchone()[0])
-        cursor.execute(
-            """
-            SELECT COALESCE(SUM(salida), 0)
-            FROM SalidaP
-            WHERE idProducto = %s
-            """,
-            (product_id,),
-        )
-        exits = float(cursor.fetchone()[0])
+    ) -> dict[str, Any]:
+        operations = InventoryRepository(self.connection)
+        entries = float(operations.get_entry_total(product_id))
+        exits = float(operations.get_exit_total(product_id))
 
         repository = BaseRepository(self.connection, INVENTARIO)
         values = {
@@ -46,9 +32,10 @@ class InventoryService:
         if inventory_id is None:
             inventory_id = repository.create(values)
         elif not repository.update(inventory_id, values):
-            return None
+            raise NotFoundError("Inventory record not found")
 
         record = repository.get_by_id(inventory_id)
         if record is None:
             raise RuntimeError("The recalculated inventory record could not be read")
+        self.connection.commit()
         return record
