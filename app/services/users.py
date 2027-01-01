@@ -11,7 +11,7 @@ from app.core.security import (
 )
 from app.repositories.roles import RoleRepository, UserAccess
 from app.repositories.users import UserRepository
-from app.schemas.resources import (
+from app.schemas.users import (
     AdminCreate,
     DatosUsuario,
     SuperAdminPasswordUpdate,

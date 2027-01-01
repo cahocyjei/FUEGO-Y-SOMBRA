@@ -5,15 +5,19 @@ from unittest.mock import Mock, patch
 
 from app.repositories.roles import UserAccess
 from app.repositories.base import Resource
-from app.schemas.resources import (
-    PastaBaseCreate,
-    PastaBaseUpdate,
-    PedidoCreate,
-    PedidoItem,
+from app.repositories.pasta_base import ProductPrice
+from app.schemas.orders import PedidoCreate, PedidoItem
+from app.schemas.pasta_base import PastaBaseCreate, PastaBaseUpdate
+from app.schemas.users import (
     UserCreate,
     UserLogin,
 )
-from app.services.errors import BadRequestError, ConflictError, ForbiddenError
+from app.services.errors import (
+    BadRequestError,
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+)
 from app.services.orders import OrderService
 from app.services.pasta_base import PastaBaseService
 from app.services.password_recovery import PasswordRecoveryService
@@ -210,130 +214,164 @@ class ResourceServiceTests(unittest.TestCase):
 
 
 class PastaBaseServiceTests(unittest.TestCase):
-    def test_create_loads_prices_persists_recipe_and_returns_calculation(self) -> None:
+    def test_create_resolves_product_price_and_persists_calculated_item(self) -> None:
         connection = Mock()
         persisted = {
             "idPastaBase": 7,
-            "tomate": 1,
-            "aceite": 2,
-            "azucar": 3,
-            "sal": 4,
-            "oregano": 5,
-            "ajo": 6,
             "estado": True,
+            "list_items": [
+                {
+                    "idPrecio": 11,
+                    "producto": "tomate",
+                    "cantidad": 100,
+                    "total": 250.0,
+                },
+                {
+                    "idPrecio": 12,
+                    "producto": "ajo",
+                    "cantidad": 50,
+                    "total": 75.0,
+                },
+            ],
         }
         payload = PastaBaseCreate(
-            tomate=1,
-            aceite=2,
-            azucar=3,
-            sal=4,
-            oregano=5,
-            ajo=6,
-            cantidad_tomate=100,
-            cantidad_aceite=20,
-            cantidad_azucar=10,
-            cantidad_sal=5,
-            cantidad_oregano=3,
-            cantidad_ajo=2,
+            estado=True,
+            list_items=[
+                {"producto": "tomate", "cantidad": 100},
+                {"producto": "ajo", "cantidad": 50},
+            ],
         )
         with (
             patch("app.services.pasta_base.PastaBaseRepository") as prices_repository,
             patch("app.services.pasta_base.BaseRepository") as resource_repository,
         ):
-            prices_repository.return_value.get_active_prices.return_value = {
-                1: 2.0,
-                2: 3.0,
-                3: 1.5,
-                4: 0.5,
-                5: 4.0,
-                6: 5.0,
+            prices_repository.return_value.get_product_prices.return_value = {
+                "tomate": [
+                    ProductPrice(
+                        product_id=1,
+                        price_id=11,
+                        price_per_gram=Decimal("2.5"),
+                    )
+                ],
+                "ajo": [
+                    ProductPrice(
+                        product_id=2,
+                        price_id=12,
+                        price_per_gram=Decimal("1.5"),
+                    )
+                ],
             }
             resource_repository.return_value.create.return_value = 7
             resource_repository.return_value.get_by_id.return_value = persisted
 
             result = PastaBaseService(connection).create(payload)
 
-        self.assertEqual(result["peso_total"], 140)
-        self.assertEqual(result["precio_total"], 299.5)
         self.assertEqual(result["idPastaBase"], 7)
+        self.assertEqual(result["list_items"][0]["total"], 250.0)
+        self.assertEqual(result["cantidad_total"], 150)
+        self.assertEqual(result["total"], 325.0)
         connection.commit.assert_called_once_with()
-        resource_repository.return_value.create.assert_called_once_with(
-            {
-                "tomate": 1,
-                "aceite": 2,
-                "azucar": 3,
-                "sal": 4,
-                "oregano": 5,
-                "ajo": 6,
-                "estado": True,
-                "cantidad_tomate": 100,
-                "cantidad_aceite": 20,
-                "cantidad_azucar": 10,
-                "cantidad_sal": 5,
-                "cantidad_oregano": 3,
-                "cantidad_ajo": 2,
-                "peso_total": 140,
-                "precio_total": 299.5,
-            }
+        create_values = resource_repository.return_value.create.call_args.args[0]
+        self.assertTrue(create_values["estado"])
+        self.assertEqual(
+            create_values["list_items"].obj,
+            [
+                {
+                    "idPrecio": 11,
+                    "producto": "tomate",
+                    "cantidad": 100,
+                    "total": 250.0,
+                },
+                {
+                    "idPrecio": 12,
+                    "producto": "ajo",
+                    "cantidad": 50,
+                    "total": 75.0,
+                },
+            ],
         )
 
-    def test_update_recalculates_and_persists_changed_recipe(self) -> None:
+    def test_update_recalculates_items_when_the_list_changes(self) -> None:
         connection = Mock()
         existing = {
             "idPastaBase": 7,
-            "tomate": 1,
-            "aceite": 2,
-            "azucar": 3,
-            "sal": 4,
-            "oregano": 5,
-            "ajo": 6,
             "estado": True,
-            "cantidad_tomate": 100,
-            "cantidad_aceite": 20,
-            "cantidad_azucar": 10,
-            "cantidad_sal": 5,
-            "cantidad_oregano": 3,
-            "cantidad_ajo": 2,
-            "peso_total": 140,
-            "precio_total": 299.5,
+            "list_items": [
+                {
+                    "idPrecio": 11,
+                    "producto": "tomate",
+                    "cantidad": 100,
+                    "total": 250.0,
+                }
+            ],
         }
         payload = PastaBaseUpdate(
-            tomate=1,
-            aceite=2,
-            azucar=3,
-            sal=4,
-            oregano=5,
-            ajo=6,
-            cantidad_tomate=150,
+            list_items=[{"producto": "tomate", "cantidad": 150}],
         )
         with (
             patch("app.services.pasta_base.PastaBaseRepository") as prices_repository,
             patch("app.services.pasta_base.BaseRepository") as resource_repository,
         ):
-            prices_repository.return_value.get_active_prices.return_value = {
-                1: 2.0,
-                2: 3.0,
-                3: 1.5,
-                4: 0.5,
-                5: 4.0,
-                6: 5.0,
+            prices_repository.return_value.get_product_prices.return_value = {
+                "tomate": [
+                    ProductPrice(
+                        product_id=1,
+                        price_id=11,
+                        price_per_gram=Decimal("2.5"),
+                    )
+                ]
             }
             resource_repository.return_value.get_by_id.side_effect = [
                 existing,
-                {**existing, "cantidad_tomate": 150, "peso_total": 190, "precio_total": 399.5},
+                {
+                    **existing,
+                    "list_items": [
+                        {
+                            "idPrecio": 11,
+                            "producto": "tomate",
+                            "cantidad": 150,
+                            "total": 375.0,
+                        }
+                    ],
+                },
             ]
             resource_repository.return_value.update.return_value = True
 
             result = PastaBaseService(connection).update(7, payload)
 
-        self.assertEqual(result["cantidad_tomate"], 150)
-        self.assertEqual(result["peso_total"], 190)
-        self.assertEqual(result["precio_total"], 399.5)
+        self.assertEqual(result["list_items"][0]["cantidad"], 150)
+        self.assertEqual(result["list_items"][0]["total"], 375.0)
         persisted = resource_repository.return_value.update.call_args.args[1]
-        self.assertEqual(persisted["cantidad_tomate"], 150)
-        self.assertEqual(persisted["peso_total"], 190)
-        self.assertEqual(persisted["precio_total"], 399.5)
+        self.assertEqual(
+            persisted["list_items"].obj[0]["total"],
+            375.0,
+        )
         connection.commit.assert_called_once_with()
+
+    def test_create_rejects_products_without_an_active_price(self) -> None:
+        connection = Mock()
+        payload = PastaBaseCreate(
+            list_items=[{"producto": "tomate", "cantidad": 100}],
+        )
+        with (
+            patch("app.services.pasta_base.PastaBaseRepository") as prices_repository,
+            patch("app.services.pasta_base.BaseRepository") as resource_repository,
+        ):
+            prices_repository.return_value.get_product_prices.return_value = {
+                "tomate": [
+                    ProductPrice(
+                        product_id=1,
+                        price_id=None,
+                        price_per_gram=None,
+                    )
+                ]
+            }
+
+            with self.assertRaisesRegex(NotFoundError, "no active price"):
+                PastaBaseService(connection).create(payload)
+
+        resource_repository.return_value.create.assert_not_called()
+        connection.commit.assert_not_called()
 
 
 class PasswordRecoveryServiceTests(unittest.TestCase):

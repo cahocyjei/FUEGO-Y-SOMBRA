@@ -22,27 +22,22 @@ class MigrationRunnerTests(unittest.TestCase):
         self.assertNotIn("DROP COLUMN", pasta_base_migration.upper())
         self.assertIn("RAISE EXCEPTION", pasta_base_migration)
 
-    def test_pasta_base_recipe_migration_persists_quantities_and_results(self) -> None:
+    def test_pasta_base_list_items_migration_and_schema_use_json_items(self) -> None:
         repository_root = Path(__file__).resolve().parents[1]
         migration = (
-            repository_root / "migrations" / "004_pasta_base_recipe.sql"
+            repository_root / "migrations" / "005_pasta_base_list_items.sql"
         ).read_text(encoding="utf-8")
         schema_sql = (repository_root / "schema_neon.sql").read_text(
             encoding="utf-8"
         )
 
-        for column in (
-            "cantidad_tomate",
-            "cantidad_aceite",
-            "cantidad_azucar",
-            "cantidad_sal",
-            "cantidad_oregano",
-            "cantidad_ajo",
-            "peso_total",
-            "precio_total",
-        ):
-            self.assertIn(column, migration)
-            self.assertIn(column, schema_sql)
+        self.assertIn("list_items JSONB", schema_sql)
+        self.assertIn("'idPrecio'", migration)
+        self.assertIn("'producto'", migration)
+        self.assertIn("'cantidad'", migration)
+        self.assertIn("'total'", migration)
+        self.assertIn("DROP COLUMN IF EXISTS tomate", migration)
+        self.assertIn("RAISE EXCEPTION", migration)
 
     def test_applies_unapplied_migrations_in_filename_order(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -97,3 +92,29 @@ class MigrationRunnerTests(unittest.TestCase):
         self.assertFalse(
             any("INSERT INTO schema_migrations" in sql for sql in executed_sql)
         )
+
+    def test_skips_legacy_pasta_base_migrations_for_json_schema(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            migration_dir = Path(directory)
+            (migration_dir / "003_pasta_base.sql").write_text(
+                "SELECT 'legacy table';", encoding="utf-8"
+            )
+            (migration_dir / "004_pasta_base_recipe.sql").write_text(
+                "SELECT 'legacy recipe';", encoding="utf-8"
+            )
+            (migration_dir / "005_pasta_base_list_items.sql").write_text(
+                "SELECT 'json schema';", encoding="utf-8"
+            )
+            connection = MagicMock()
+            connection.execute.return_value.fetchall.return_value = []
+            connection.execute.return_value.fetchone.return_value = (True,)
+
+            with patch.object(migrations, "MIGRATIONS_DIR", migration_dir):
+                migrations.apply_migrations(connection)
+
+        executed_sql = [
+            call.args[0] for call in connection.execute.call_args_list
+        ]
+        self.assertNotIn("SELECT 'legacy table';", executed_sql)
+        self.assertNotIn("SELECT 'legacy recipe';", executed_sql)
+        self.assertIn("SELECT 'json schema';", executed_sql)

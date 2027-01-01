@@ -1,11 +1,14 @@
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
 from app.db.dependencies import get_db
 from app.db.dependencies import AuthenticatedUser, authenticate
 from app.main import app
+from app.api.v1.endpoints.crud import CrudDefinition, build_crud_router
+from app.repositories.base import Resource
+from app.schemas.base import APIModel
 
 
 class ApiTests(unittest.TestCase):
@@ -41,6 +44,25 @@ class ApiTests(unittest.TestCase):
         self.assertIn(
             "/api/v1/costos-pizza/{cost_id}/ingredientes",
             specification["paths"],
+        )
+        self.assertTrue(
+            {
+                "/api/v1/usuarios/registro",
+                "/api/v1/usuarios/login",
+                "/api/v1/usuarios/refresh",
+                "/api/v1/usuarios/{user_id}/role",
+                "/api/v1/usuarios/{user_id}/datos",
+                "/api/v1/usuarios/admin",
+                "/api/v1/usuarios/super-admin/password",
+                "/api/v1/usuarios/recuperar-password",
+                "/api/v1/usuarios/password-recovery/request",
+                "/api/v1/usuarios/restablecer-password",
+                "/api/v1/usuarios/password-recovery/confirm",
+                "/api/v1/pedidos/",
+                "/api/v1/pedidos/{order_id}",
+                "/api/v1/pedidos/{order_id}/estado",
+                "/api/v1/inventario/stock/{product_id}/recalcular",
+            }.issubset(specification["paths"])
         )
 
     def test_pizza_calculation_route_precedes_integer_resource_route(self) -> None:
@@ -98,3 +120,38 @@ class ApiTests(unittest.TestCase):
             response.json(),
             {"idTamano": 1, "tamano": "personal", "porciones": 4},
         )
+
+    def test_crud_accepts_public_read_config_and_custom_service_factory(self) -> None:
+        class RecursoCreate(APIModel):
+            nombre: str
+
+        class RecursoRead(RecursoCreate):
+            id: int
+
+        resource = Resource("Recurso", "id", ("nombre",))
+        service = Mock()
+        service.list.return_value = [{"id": 1, "nombre": "Prueba"}]
+        factory = Mock(return_value=service)
+        connection = object()
+
+        crud_app = FastAPI()
+        crud_app.dependency_overrides[get_db] = lambda: connection
+        crud_app.include_router(
+            build_crud_router(
+                CrudDefinition(
+                    "recursos",
+                    "Recursos",
+                    resource,
+                    RecursoCreate,
+                    RecursoRead,
+                    public_read=True,
+                    service_factory=factory,
+                )
+            )
+        )
+
+        response = TestClient(crud_app).get("/recursos/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), [{"id": 1, "nombre": "Prueba"}])
+        factory.assert_called_once_with(connection, resource)

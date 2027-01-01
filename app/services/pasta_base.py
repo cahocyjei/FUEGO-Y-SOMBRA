@@ -1,75 +1,16 @@
 from collections.abc import Mapping
-from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 import psycopg
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel
 
 from app.repositories.base import BaseRepository
 from app.repositories.pasta_base import PastaBaseRepository
 from app.repositories.resources import PASTA_BASE
-from app.schemas.resources import PastaBaseCreate, PastaBaseUpdate
-from app.services.errors import NotFoundError
-
-
-@dataclass(frozen=True)
-class PastaBase:
-    tomate: int
-    aceite: int
-    azucar: int
-    sal: int
-    oregano: int
-    ajo: int
-    estado: bool = True
-
-    def calcular_peso_y_precio(
-        self,
-        precios_por_producto: Mapping[int, float | None],
-        cantidad_tomate: int,
-        cantidad_aceite: int,
-        cantidad_azucar: int,
-        cantidad_sal: int,
-        cantidad_oregano: int,
-        cantidad_ajo: int,
-    ) -> tuple[int, float]:
-        cantidades = (
-            cantidad_tomate,
-            cantidad_aceite,
-            cantidad_azucar,
-            cantidad_sal,
-            cantidad_oregano,
-            cantidad_ajo,
-        )
-        if any(cantidad < 0 for cantidad in cantidades):
-            raise ValueError("Ingredient quantities cannot be negative")
-
-        product_ids = (
-            self.tomate,
-            self.aceite,
-            self.azucar,
-            self.sal,
-            self.oregano,
-            self.ajo,
-        )
-        unique_product_ids = dict.fromkeys(product_ids)
-        for product_id in unique_product_ids:
-            if product_id not in precios_por_producto:
-                raise LookupError(f"Product {product_id} was not found")
-            if precios_por_producto[product_id] is None:
-                raise LookupError(
-                    f"Product {product_id} has no active price per gram"
-                )
-
-        prices = tuple(precios_por_producto[product_id] for product_id in product_ids)
-        peso_total = sum(cantidades)
-        precio_total = float(
-            sum(
-                cantidad * precio
-                for cantidad, precio in zip(cantidades, prices)
-                if precio is not None
-            )
-        )
-        return peso_total, precio_total
+from app.schemas.pasta_base import PastaBaseCreate, PastaBaseUpdate
+from app.services.errors import ConflictError, NotFoundError
 
 
 class PastaBaseService:
@@ -78,59 +19,58 @@ class PastaBaseService:
         self.pasta_base_repository = PastaBaseRepository(connection)
         self.resource_repository = BaseRepository(connection, PASTA_BASE)
 
-    def create(self, payload: PastaBaseCreate) -> dict[str, Any]:
-        product_ids = tuple(
-            dict.fromkeys(
-                (
-                    payload.tomate,
-                    payload.aceite,
-                    payload.azucar,
-                    payload.sal,
-                    payload.oregano,
-                    payload.ajo,
-                )
-            )
-        )
-        prices = self.pasta_base_repository.get_active_prices(product_ids)
-        pasta_base = PastaBase(
-            tomate=payload.tomate,
-            aceite=payload.aceite,
-            azucar=payload.azucar,
-            sal=payload.sal,
-            oregano=payload.oregano,
-            ajo=payload.ajo,
-            estado=True,
-        )
-        try:
-            peso_total, precio_total = pasta_base.calcular_peso_y_precio(
-                prices,
-                cantidad_tomate=payload.cantidad_tomate,
-                cantidad_aceite=payload.cantidad_aceite,
-                cantidad_azucar=payload.cantidad_azucar,
-                cantidad_sal=payload.cantidad_sal,
-                cantidad_oregano=payload.cantidad_oregano,
-                cantidad_ajo=payload.cantidad_ajo,
-            )
-        except LookupError as error:
-            raise NotFoundError(str(error)) from error
+    @staticmethod
+    def calcular_total(precio_gramo: Decimal, cantidad: int) -> float:
+        if cantidad < 0:
+            raise ValueError("Quantity cannot be negative")
+        return float(precio_gramo * cantidad)
 
+    def _build_list_items(
+        self, items: list[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        names = tuple(
+            dict.fromkeys(str(item["producto"]).casefold() for item in items)
+        )
+        product_prices = self.pasta_base_repository.get_product_prices(names)
+        calculated_items: list[dict[str, Any]] = []
+
+        for item in items:
+            product_name = str(item["producto"]).casefold()
+            quantity = int(item["cantidad"])
+            matching_products = product_prices.get(product_name)
+            if not matching_products:
+                raise NotFoundError(f"Product {product_name!r} was not found")
+            if len(matching_products) > 1:
+                raise ConflictError(
+                    f"Product name {product_name!r} is not unique"
+                )
+
+            product_price = matching_products[0]
+            if product_price.price_id is None or product_price.price_per_gram is None:
+                raise NotFoundError(
+                    f"Product {product_name!r} has no active price per gram"
+                )
+
+            calculated_items.append(
+                {
+                    "idPrecio": product_price.price_id,
+                    "producto": product_name,
+                    "cantidad": quantity,
+                    "total": self.calcular_total(
+                        product_price.price_per_gram, quantity
+                    ),
+                }
+            )
+        return calculated_items
+
+    def create(self, payload: PastaBaseCreate) -> dict[str, Any]:
+        list_items = self._build_list_items(
+            [item.model_dump() for item in payload.list_items]
+        )
         record_id = self.resource_repository.create(
             {
-                "tomate": payload.tomate,
-                "aceite": payload.aceite,
-                "azucar": payload.azucar,
-                "sal": payload.sal,
-                "oregano": payload.oregano,
-                "ajo": payload.ajo,
-                "estado": True,
-                "cantidad_tomate": payload.cantidad_tomate,
-                "cantidad_aceite": payload.cantidad_aceite,
-                "cantidad_azucar": payload.cantidad_azucar,
-                "cantidad_sal": payload.cantidad_sal,
-                "cantidad_oregano": payload.cantidad_oregano,
-                "cantidad_ajo": payload.cantidad_ajo,
-                "peso_total": peso_total,
-                "precio_total": precio_total,
+                "estado": payload.estado,
+                "list_items": Jsonb(list_items),
             }
         )
         record = self.resource_repository.get_by_id(record_id)
@@ -139,14 +79,8 @@ class PastaBaseService:
         self.connection.commit()
         return {
             **record,
-            "cantidad_tomate": payload.cantidad_tomate,
-            "cantidad_aceite": payload.cantidad_aceite,
-            "cantidad_azucar": payload.cantidad_azucar,
-            "cantidad_sal": payload.cantidad_sal,
-            "cantidad_oregano": payload.cantidad_oregano,
-            "cantidad_ajo": payload.cantidad_ajo,
-            "peso_total": peso_total,
-            "precio_total": precio_total,
+            "cantidad_total": sum(item["cantidad"] for item in list_items),
+            "total": sum(item["total"] for item in list_items),
         }
 
     def update(
@@ -157,69 +91,17 @@ class PastaBaseService:
             raise NotFoundError("Record not found")
 
         changes = payload.model_dump(exclude_unset=True)
-        values = {**existing, **changes}
-
-        quantity_fields = (
-            "cantidad_tomate",
-            "cantidad_aceite",
-            "cantidad_azucar",
-            "cantidad_sal",
-            "cantidad_oregano",
-            "cantidad_ajo",
-        )
-        quantities = tuple(int(values.get(field, 0) or 0) for field in quantity_fields)
-        product_ids = tuple(
-            dict.fromkeys(
-                (
-                    values["tomate"],
-                    values["aceite"],
-                    values["azucar"],
-                    values["sal"],
-                    values["oregano"],
-                    values["ajo"],
-                )
-            )
-        )
-        prices = self.pasta_base_repository.get_active_prices(product_ids)
-        pasta_base = PastaBase(
-            tomate=int(values["tomate"]),
-            aceite=int(values["aceite"]),
-            azucar=int(values["azucar"]),
-            sal=int(values["sal"]),
-            oregano=int(values["oregano"]),
-            ajo=int(values["ajo"]),
-            estado=bool(values["estado"]),
-        )
-        try:
-            peso_total, precio_total = pasta_base.calcular_peso_y_precio(
-                prices,
-                cantidad_tomate=quantities[0],
-                cantidad_aceite=quantities[1],
-                cantidad_azucar=quantities[2],
-                cantidad_sal=quantities[3],
-                cantidad_oregano=quantities[4],
-                cantidad_ajo=quantities[5],
-            )
-        except LookupError as error:
-            raise NotFoundError(str(error)) from error
-
-        persisted = {
-            "tomate": values["tomate"],
-            "aceite": values["aceite"],
-            "azucar": values["azucar"],
-            "sal": values["sal"],
-            "oregano": values["oregano"],
-            "ajo": values["ajo"],
-            "estado": values["estado"],
-            "cantidad_tomate": quantities[0],
-            "cantidad_aceite": quantities[1],
-            "cantidad_azucar": quantities[2],
-            "cantidad_sal": quantities[3],
-            "cantidad_oregano": quantities[4],
-            "cantidad_ajo": quantities[5],
-            "peso_total": peso_total,
-            "precio_total": precio_total,
+        persisted: dict[str, Any] = {
+            "estado": changes.get("estado", existing["estado"]),
+            "list_items": existing["list_items"],
         }
+        if "list_items" in changes:
+            persisted["list_items"] = Jsonb(
+                self._build_list_items(changes["list_items"])
+            )
+        else:
+            persisted["list_items"] = Jsonb(persisted["list_items"])
+
         if not self.resource_repository.update(record_id, persisted):
             raise NotFoundError("Record not found")
         record = self.resource_repository.get_by_id(record_id)
