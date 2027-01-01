@@ -3,8 +3,9 @@
 
 # ADVERTENCIA: POST y PUT modifican la base de datos.
 # Usa una base de pruebas y IDs de relaciones que ya existan.
-@productId = 5
+@productId = 9
 @pastaBaseId = 1
+@masaBaseId = 1
 @tomateProductId = 3
 @aceiteProductId = 4
 @azucarProductId = 5
@@ -41,7 +42,7 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "nombre": "Ajo",
+  "nombre": "Cebolla",
   "marca": "Ara",
   "empaque": "Kilo",
   "unixEmpaque": 1,
@@ -61,25 +62,21 @@ Content-Type: application/json
   "pesoGr": 2500
 }
 
-### Crear pasta base (IDs existentes y cantidades en gramos; responde con peso_total y precio_total)
+### Crear pasta base (productos existentes con precio activo por gramo)
 POST {{apiBase}}/pasta-base/
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "tomate": {{tomateProductId}},
-  "aceite": {{aceiteProductId}},
-  "azucar": {{azucarProductId}},
-  "sal": {{salProductId}},
-  "oregano": {{oreganoProductId}},
-  "ajo": {{ajoProductId}},
   "estado": true,
-  "cantidad_tomate": 1000,
-  "cantidad_aceite": 50,
-  "cantidad_azucar": 30,
-  "cantidad_sal": 10,
-  "cantidad_oregano": 3,
-  "cantidad_ajo": 20
+  "list_items": [
+    {"producto": "tomate", "cantidad": 1000},
+    {"producto": "cebolla", "cantidad": 100},
+    {"producto": "ajo", "cantidad": 50},
+    {"producto": "sal", "cantidad": 20},
+    {"producto": "azucar", "cantidad": 40},
+    {"producto": "oregano", "cantidad": 40}
+  ]
 }
 
 ### Actualizar pasta base
@@ -88,14 +85,46 @@ Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 
 {
-  "tomate": {{tomateProductId}},
-  "aceite": {{aceiteProductId}},
-  "azucar": {{azucarProductId}},
-  "sal": {{salProductId}},
-  "oregano": {{oreganoProductId}},
-  "ajo": {{ajoProductId}},
-  "estado": true
+  "list_items": [
+    {"producto": "tomate", "cantidad": 1000},
+    {"producto": "ajo", "cantidad": 50}
+  ]
 }
+
+### Crear masa base (agua no requiere producto ni precio)
+POST {{apiBase}}/masa-base/
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "estado": true,
+  "list_items": [
+    {"producto": "harina", "cantidad": 500},
+    {"producto": "levadura", "cantidad": 20},
+    {"producto": "aceite", "cantidad": 30},
+    {"producto": "agua", "cantidad": 300},
+    {"producto": "azucar", "cantidad": 25},
+    {"producto": "sal", "cantidad": 10}
+  ]
+}
+
+### Actualizar masa base
+PUT {{apiBase}}/masa-base/{{masaBaseId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "estado": true,
+  "list_items": [
+    {"producto": "harina", "cantidad": 600},
+    {"producto": "agua", "cantidad": 350},
+    {"producto": "sal", "cantidad": 12}
+  ]
+}
+
+### Eliminar masa base
+DELETE {{apiBase}}/masa-base/{{masaBaseId}}
+Authorization: Bearer {{accessToken}}
 
 ### Crear precio (requiere idProducto existente)
 POST {{apiBase}}/precios/
@@ -105,8 +134,8 @@ Content-Type: application/json
 {
   "fecha": "2026-12-23",
   "idProducto": {{productId}},
-  "precioUnid": 4000,
-  "precioGr": 4,
+  "precioUnid": 5000,
+  "precioGr": 5,
   "estado": true
 }
 

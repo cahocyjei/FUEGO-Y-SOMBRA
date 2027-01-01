@@ -9,23 +9,12 @@ PRODUCTOS = Resource(
 PASTA_BASE = Resource(
     "PastaBase",
     "idPastaBase",
-    (
-        "tomate",
-        "aceite",
-        "azucar",
-        "sal",
-        "oregano",
-        "ajo",
-        "estado",
-        "cantidad_tomate",
-        "cantidad_aceite",
-        "cantidad_azucar",
-        "cantidad_sal",
-        "cantidad_oregano",
-        "cantidad_ajo",
-        "peso_total",
-        "precio_total",
-    ),
+    ("estado", "list_items"),
+)
+MASA_BASE = Resource(
+    "MasaBase",
+    "idMasaBase",
+    ("estado", "list_items"),
 )
 PRECIOS = Resource(
     "Precio",

@@ -5,7 +5,7 @@ import psycopg
 
 from app.repositories.orders import OrderRepository
 from app.repositories.pizzas import PizzaRepository
-from app.schemas.resources import PedidoCreate
+from app.schemas.orders import PedidoCreate
 from app.services.errors import ConflictError, ForbiddenError, NotFoundError
 
 

@@ -1,24 +1,58 @@
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 import psycopg
 from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 
 from app.db.dependencies import get_db, require_permission
+from app.interfaces.crud import (
+    CreateHandler,
+    ResourceServiceFactory,
+    ResourceServiceProtocol,
+    UpdateHandler,
+)
 from app.repositories.base import Resource
 from app.services.resources import ResourceService
 
 
-CreateHandler = Callable[
-    [psycopg.Connection, BaseModel],
-    dict[str, Any],
-]
+@dataclass(frozen=True)
+class EndpointDefinition:
+    path: str
+    methods: tuple[str, ...]
+    endpoint: Callable[..., Any]
+    tags: tuple[str, ...]
+    name: str | None = None
+    response_model: type[BaseModel] | None = None
+    status_code: int = status.HTTP_200_OK
 
-UpdateHandler = Callable[
-    [psycopg.Connection, int, BaseModel],
-    dict[str, Any],
-]
+
+def register_endpoints(
+    router: APIRouter,
+    definitions: tuple[EndpointDefinition, ...],
+) -> None:
+    for definition in definitions:
+        route_options: dict[str, Any] = {
+            "methods": list(definition.methods),
+            "tags": list(definition.tags),
+            "name": definition.name or definition.endpoint.__name__,
+            "status_code": definition.status_code,
+        }
+        if definition.response_model is not None:
+            route_options["response_model"] = definition.response_model
+        router.add_api_route(
+            definition.path,
+            definition.endpoint,
+            **route_options,
+        )
+
+
+def create_resource_service(
+    connection: psycopg.Connection,
+    resource: Resource,
+) -> ResourceServiceProtocol:
+    return ResourceService(connection, resource)
 
 
 @dataclass(frozen=True)
@@ -28,6 +62,12 @@ class CrudDefinition:
     resource: Resource
     create_schema: type[BaseModel]
     read_schema: type[BaseModel]
+    public_read: bool = False
+    read_permission: str | None = "LEER"
+    create_permission: str = "CREAR"
+    update_permission: str = "ACTUALIZAR"
+    delete_permission: str = "ELIMINAR"
+    service_factory: ResourceServiceFactory = create_resource_service
     create_handler: CreateHandler | None = None
     create_response_schema: type[BaseModel] | None = None
     update_schema: type[BaseModel] | None = None
@@ -36,19 +76,16 @@ class CrudDefinition:
 
 def build_crud_router(definition: CrudDefinition) -> APIRouter:
     router = APIRouter(prefix=f"/{definition.path}", tags=[definition.tag])
-    public_read = definition.path in {
-        "productos",
-        "precios",
-        "nombres-pizza",
-        "tamanos",
-        "pizzas",
-    }
 
     def list_records(
         connection: psycopg.Connection = Depends(get_db),
-        _principal=None if public_read else require_permission("LEER"),
+        _principal=None
+        if definition.public_read
+        else require_permission(definition.read_permission or "LEER"),
     ) -> list[dict[str, Any]]:
-        return ResourceService(connection, definition.resource).list()
+        return definition.service_factory(
+            connection, definition.resource
+        ).list()
 
     list_records.__name__ = f"list_{definition.path.replace('-', '_')}"
     router.add_api_route(
@@ -62,9 +99,13 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
     def get_record(
         record_id: int,
         connection: psycopg.Connection = Depends(get_db),
-        _principal=None if public_read else require_permission("LEER"),
+        _principal=None
+        if definition.public_read
+        else require_permission(definition.read_permission or "LEER"),
     ) -> dict[str, Any]:
-        return ResourceService(connection, definition.resource).get(record_id)
+        return definition.service_factory(
+            connection, definition.resource
+        ).get(record_id)
 
     get_record.__name__ = f"get_{definition.path.replace('-', '_')}"
     router.add_api_route(
@@ -78,14 +119,14 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
     def create_record(
         payload: BaseModel,
         connection: psycopg.Connection = Depends(get_db),
-        _principal=require_permission("CREAR"),
+        _principal=require_permission(definition.create_permission),
     ) -> dict[str, Any]:
         if definition.create_handler is not None:
             return definition.create_handler(connection, payload)
 
-        return ResourceService(connection, definition.resource).create(
-            payload.model_dump()
-        )
+        return definition.service_factory(
+            connection, definition.resource
+        ).create(payload.model_dump())
 
     create_record.__name__ = f"create_{definition.path.replace('-', '_')}"
     create_record.__annotations__["payload"] = definition.create_schema
@@ -102,13 +143,13 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
         record_id: int,
         payload: BaseModel,
         connection: psycopg.Connection = Depends(get_db),
-        _principal=require_permission("ACTUALIZAR"),
+        _principal=require_permission(definition.update_permission),
     ) -> dict[str, Any]:
         if definition.update_handler is not None:
             return definition.update_handler(connection, record_id, payload)
-        return ResourceService(connection, definition.resource).update(
-            record_id, payload.model_dump()
-        )
+        return definition.service_factory(
+            connection, definition.resource
+        ).update(record_id, payload.model_dump())
 
     update_record.__name__ = f"update_{definition.path.replace('-', '_')}"
     update_record.__annotations__["payload"] = (
@@ -125,9 +166,11 @@ def build_crud_router(definition: CrudDefinition) -> APIRouter:
     def delete_record(
         record_id: int,
         connection: psycopg.Connection = Depends(get_db),
-        _principal=require_permission("ELIMINAR"),
+        _principal=require_permission(definition.delete_permission),
     ) -> Response:
-        ResourceService(connection, definition.resource).delete(record_id)
+        definition.service_factory(
+            connection, definition.resource
+        ).delete(record_id)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     delete_record.__name__ = f"delete_{definition.path.replace('-', '_')}"

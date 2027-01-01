@@ -5,7 +5,7 @@ import psycopg
 from app.repositories.base import BaseRepository
 from app.repositories.pizzas import PizzaRepository
 from app.repositories.resources import PIZZAS
-from app.schemas.resources import PizzaCalculation
+from app.schemas.pizzas import PizzaCalculation
 from app.services.errors import NotFoundError
 
 

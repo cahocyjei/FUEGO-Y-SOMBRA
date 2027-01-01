@@ -5,6 +5,7 @@
 # Sustituye estos IDs por registros existentes en tu base de datos.
 @productId = 1
 @pastaBaseId = 1
+@masaBaseId = 1
 @priceId = 1
 @entryId = 1
 @exitId = 1
@@ -41,6 +42,16 @@ Accept: application/json
 
 ### Obtener pasta base por ID
 GET {{apiBase}}/pasta-base/{{pastaBaseId}}
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Listar masas base
+GET {{apiBase}}/masa-base/
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### Obtener masa base por ID
+GET {{apiBase}}/masa-base/{{masaBaseId}}
 Authorization: Bearer {{accessToken}}
 Accept: application/json
 

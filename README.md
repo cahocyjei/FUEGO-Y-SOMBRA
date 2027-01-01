@@ -61,6 +61,7 @@ Los recursos ofrecen `GET` para listar y consultar por ID, `POST` para crear,
 
 - `/api/v1/productos`
 - `/api/v1/pasta-base`
+- `/api/v1/masa-base`
 - `/api/v1/precios`
 - `/api/v1/entradas`
 - `/api/v1/salidas`
@@ -127,8 +128,27 @@ erDiagram
 Operaciones de negocio adicionales:
 
 - `POST /api/v1/inventario/stock/{product_id}/recalcular` recibe `{"fecha": "AAAA-MM-DD"}` y guarda el stock calculado; se puede incluir `idInventario` para actualizar un registro existente.
-- `PastaBase.calcular_peso_y_precio` recibe la cantidad en gramos y el precio por gramo de cada ingrediente y devuelve `(peso_total, precio_total)`.
-- Las pastas base se crean y actualizan con `estado: true`; su estado no se puede desactivar.
+- `POST` y `PUT /api/v1/pasta-base` reciben `estado` y `list_items`, con los productos `tomate`, `cebolla`, `ajo`, `sal`, `azucar` u `oregano`; cada cantidad debe estar entre 5 y 1000. Se requiere un producto existente con un precio activo por gramo. La documentación interactiva ofrece autenticación Bearer para el token de acceso. La respuesta de creación incluye `idPrecio` y el `total` calculado por item, además de `cantidad_total` y `total` con los acumulados de la lista.
+- `PastaBase.list_items` se persiste como JSONB. El `idPrecio` dentro del JSON es una referencia lógica, no una FK relacional.
+- `POST` y `PUT /api/v1/masa-base` reciben `estado` y `list_items`, con los productos `harina`, `levadura`, `aceite`, `agua`, `azúcar`/`azucar` o `sal`. Cada cantidad debe estar entre 5 y 1000 gramos.
+- Para los productos que existen en `Producto`, la API toma el precio activo por gramo y calcula `total = precio_gramo * cantidad`. El producto `agua` no requiere registro ni precio: se conserva su cantidad con `precio_gramo` y `total` igual a `0`.
+- `MasaBase.list_items` se persiste como JSONB. La respuesta incluye `cantidad_total` y el acumulado `total`. Cada item contiene `idPrecio`, `precio_gramo`, `producto`, `cantidad` y `total`.
+- Ejemplo de creación:
+
+  ```json
+  {
+    "estado": true,
+    "list_items": [
+      {"producto": "harina", "cantidad": 500},
+      {"producto": "levadura", "cantidad": 20},
+      {"producto": "aceite", "cantidad": 30},
+      {"producto": "agua", "cantidad": 300},
+      {"producto": "azucar", "cantidad": 25},
+      {"producto": "sal", "cantidad": 10}
+    ]
+  }
+  ```
+
 - `POST /api/v1/pizzas/calcular` calcula el costo total y precio de venta; `idPizza` opcional indica que se actualice una pizza existente.
 - `GET /api/v1/costos-pizza/{cost_id}/ingredientes` devuelve el detalle del ingrediente asociado al costo.
 
@@ -140,7 +160,8 @@ y el usuario administrador integrado.
 Los archivos de la carpeta `requests/` contienen ejemplos HTTP para consultar
 la API, crear y actualizar registros, y ejecutar los calculos de inventario y
 precios de pizza. `01-consultas.http` y `02-escrituras.http` incluyen consultas
-y escrituras para pastas base; sus ingredientes referencian productos existentes.
+y escrituras para pastas base y masas base. Los ingredientes de masa base
+excepto `agua` referencian productos existentes con precios activos por gramo.
 `05-usuarios.http` contiene solicitudes para registrar usuarios
 con o sin datos personales e iniciar sesion. Estas solicitudes pasan por la API;
 no son consultas SQL directas.

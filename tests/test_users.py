@@ -36,7 +36,7 @@ class UserApiTests(unittest.TestCase):
             "datos_usuario": None,
         }
         with patch(
-            "app.api.v1.endpoints.users.UserService.register",
+            "app.api.v1.router.UserService.register",
             return_value=user,
         ) as register:
             response = self.client.post(
@@ -71,7 +71,7 @@ class UserApiTests(unittest.TestCase):
             "refresh_token": "refresh-token",
         }
         with patch(
-            "app.api.v1.endpoints.users.UserService.login",
+            "app.api.v1.router.UserService.login",
             return_value=result,
         ) as login:
             response = self.client.post(
@@ -88,7 +88,7 @@ class UserApiTests(unittest.TestCase):
 
     def test_service_conflict_is_returned_as_http_conflict(self) -> None:
         with patch(
-            "app.api.v1.endpoints.users.UserService.register",
+            "app.api.v1.router.UserService.register",
             side_effect=ConflictError("El usuario ya existe"),
         ):
             response = self.client.post(
